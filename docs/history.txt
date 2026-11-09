@@ -1,3 +1,6 @@
+Ver 1.6.1 (20261109) ---------------------------------------
+Fixed: DFAST stopped with "AttributeError: 'HmmHit' object has no attribute 'id'" when an rRNA or tRNA overlapped a CDS named by an HMM hit (NCBIfam, since Ver 1.5.0). The rRNA or tRNA is now removed as intended and the CDS is kept.
+
 Ver 1.6.0 (20261106) ---------------------------------------
 DFAST no longer bundles any executables and no longer needs Java: the Roadmap of Ver 1.5.0 is done. All external programs are installed from Bioconda, apt or PyPI. The 'bin' directory has been removed.
 

@@ -1,1 +1,1 @@
-dfast_version = "1.6.0"
+dfast_version = "1.6.1"
