@@ -170,8 +170,10 @@ class FeatureUtil(object):
                 if functional:
                     removed_ids.add(rna.id)
                     hit = functional[0].primary_hit
+                    # not every hit type has both (HmmHit and CddHit have no `id`)
+                    label = getattr(hit, "description", None) or getattr(hit, "id", None) or type(hit).__name__
                     self._record_removal(rna, "overlapping CDS {} at {} ({})".format(
-                        functional[0].id, format_location(functional[0]), getattr(hit, "description", hit.id)))
+                        functional[0].id, format_location(functional[0]), label))
                 else:
                     for cds in conflicts:
                         removed_ids.add(cds.id)

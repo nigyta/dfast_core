@@ -5,7 +5,7 @@ from Bio.SeqFeature import FeatureLocation, ExactPosition
 from Bio.SeqRecord import SeqRecord
 from dfc.genome import Genome
 from dfc.models.bio_feature import ExtendedFeature
-from dfc.models.hit import ProteinHit
+from dfc.models.hit import HmmHit, ProteinHit
 from dfc.utils.feature_util import FeatureUtil
 
 ALIGNED_42 = "aligned only 42 percent of the 23S ribosomal RNA"
@@ -105,6 +105,18 @@ def test_hypothetical_cds_overlapping_rrna_by_one_base_is_removed():
 def test_rrna_overlapping_functional_cds_is_removed():
     ids, _ = _run([_rrna(218, 329), _cds(323, 782, product="DNA polymerase III subunit alpha")])
     assert ids == ["MGA_1"]
+
+
+def test_rna_overlapping_cds_named_by_hmm_is_removed_and_logged(caplog):
+    # job c2f2827d (2026-11-09): a CDS named by an HMM hit (no `id`) crashed the removal log message
+    caplog.set_level("DEBUG")
+    cds = _cds(323, 782)
+    cds.primary_hit = HmmHit("TIGR00001", "rpmI_bact", "50S ribosomal protein L35", 1e-50, 100, 0.1, "TIGR")
+    other = _cds(4004, 5432, "MGA_2")
+    other.primary_hit = object()  # a hit with neither `description` nor `id`
+    ids, _ = _run([_rrna(218, 329), cds, other, _trna(5041, 5129)])
+    assert ids == ["MGA_1", "MGA_2"]
+    assert any("50S ribosomal protein L35" in r.message for r in caplog.records)
 
 
 def test_trna_in_hypothetical_cds_removes_cds():
