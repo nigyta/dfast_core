@@ -148,9 +148,9 @@ from dfc.utils.reference_sources import PLASMIDFINDER_EXTRA_DATABASES, figshare_
 
 def test_vfdb_source_date_newer_is_outdated(tmp_path, monkeypatch):
     _write(tmp_path, "vfdb/VFDB.version", "2026-10-04 (latest)")
-    monkeypatch.setattr(db_check, "http_last_modified", lambda url, **kw: datetime.date(2026, 11, 1))
+    monkeypatch.setattr(db_check, "http_last_modified", lambda url, **kw: datetime.date(2026, 11, 10))
     status = check_vfdb(str(tmp_path))
-    assert (status.local, status.latest, status.status) == ("2026-10-04 (latest)", "2026-11-01", OUTDATED)
+    assert (status.local, status.latest, status.status) == ("2026-10-04 (latest)", "2026-11-10", OUTDATED)
     assert status.command == "dfast_file_downloader.py --modules vf"
 
 
@@ -158,6 +158,15 @@ def test_vfdb_source_date_older_is_up_to_date(tmp_path, monkeypatch):
     _write(tmp_path, "vfdb/VFDB.version", "2026-10-04 (latest)")
     monkeypatch.setattr(db_check, "http_last_modified", lambda url, **kw: datetime.date(2026, 9, 1))
     assert check_vfdb(str(tmp_path)).status == UP_TO_DATE
+
+
+def test_vfdb_source_newer_by_less_than_30_days_is_up_to_date(tmp_path, monkeypatch):
+    # VFDB has no versions; the file date can move often, so small differences must not mail every week
+    _write(tmp_path, "vfdb/VFDB.version", "2026-10-04 (latest)")
+    monkeypatch.setattr(db_check, "http_last_modified", lambda url, **kw: datetime.date(2026, 11, 2))
+    status = check_vfdb(str(tmp_path))
+    assert status.status == UP_TO_DATE
+    assert "2026-11-02" in status.latest
 
 
 def test_vfdb_no_source_date_is_unknown(tmp_path, monkeypatch):
@@ -266,13 +275,33 @@ def test_defensefinder_up_to_date(tmp_path, monkeypatch):
     assert status.command == "dfast_file_downloader.py --modules defense"
 
 
-def test_casfinder_outdated_and_github_403_unreachable(tmp_path, monkeypatch):
-    _models(tmp_path, "CasFinder", "3.1.0")
-    monkeypatch.setattr(db_check, "github_tags", lambda repo, **kw: ["3.1.1", "3.1.0"])
-    assert check_casfinder(str(tmp_path)).status == OUTDATED
+def test_defensefinder_github_403_is_unreachable(tmp_path, monkeypatch):
+    _models(tmp_path, "defense-finder-models", "3.1.0")
 
     def rate_limited(repo, **kw):
         raise _urlerror.HTTPError("https://api.github.com", 403, "rate limit exceeded", {}, None)
     monkeypatch.setattr(db_check, "github_tags", rate_limited)
-    status = check_casfinder(str(tmp_path))
+    status = check_defensefinder(str(tmp_path))
     assert (status.local, status.status) == ("3.1.0", UNREACHABLE)
+
+
+def test_casfinder_newer_on_github_than_the_defensefinder_pin_is_up_to_date(tmp_path, monkeypatch):
+    # defense-finder 3.0.0 installs CasFinder==3.1.0, so 3.1.1 on GitHub cannot be installed with --modules defense
+    _models(tmp_path, "CasFinder", "3.1.0")
+    monkeypatch.setattr(db_check, "defensefinder_casfinder_pin", lambda: "3.1.0")
+    monkeypatch.setattr(db_check, "github_tags", _no_network)
+    status = check_casfinder(str(tmp_path))
+    assert (status.local, status.latest, status.status) == ("3.1.0", "3.1.0", UP_TO_DATE)
+    assert "defense-finder" in status.note
+
+
+def test_casfinder_older_than_the_pin_is_outdated(tmp_path, monkeypatch):
+    _models(tmp_path, "CasFinder", "3.0.0")
+    monkeypatch.setattr(db_check, "defensefinder_casfinder_pin", lambda: "3.1.0")
+    assert check_casfinder(str(tmp_path)).status == OUTDATED
+
+
+def test_casfinder_without_defensefinder_is_unknown(tmp_path, monkeypatch):
+    _models(tmp_path, "CasFinder", "3.1.0")
+    monkeypatch.setattr(db_check, "defensefinder_casfinder_pin", lambda: None)
+    assert check_casfinder(str(tmp_path)).status == UNKNOWN

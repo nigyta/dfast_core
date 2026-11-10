@@ -463,10 +463,18 @@ def get_db_root(args):
 
 
 if args.check_update:
-    from dfc.utils.db_check import check_all, format_table, needs_attention
+    # Exit status: 0 nothing to update, 1 a DB is outdated or has a new release, 2 no DB root or no DB in it
+    # (a wrong path or a missing container bind must not pass silently).
+    from dfc.utils.db_check import NOT_INSTALLED, check_all, format_table, needs_attention
     db_root = get_db_root(args)
+    if not os.path.isdir(db_root):
+        sys.stderr.write("DB root {} is not a directory.\n".format(db_root))
+        sys.exit(2)
     statuses = check_all(db_root)
     print(format_table(db_root, statuses), end="")
+    if all(s.status == NOT_INSTALLED for s in statuses):
+        sys.stderr.write("No reference DB found in {}.\n".format(db_root))
+        sys.exit(2)
     sys.exit(1 if needs_attention(statuses) else 0)
 
 if args.protein:

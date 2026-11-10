@@ -8,6 +8,7 @@ installed is not queried. A failing query makes that DB `unreachable`; it never 
 import datetime
 import email.utils
 import glob
+import importlib.util
 import json
 import os
 import re
@@ -213,6 +214,9 @@ def check_card(db_root):
 
 
 VFDB_SOURCE_URL = "http://www.mgc.ac.cn/VFs/Down/VFDB_setB_nt.fas.gz"
+# VFDB has no versions, only the date of the file, which may change often. A newer file is reported only when it is
+# this many days newer than the local copy, so a weekly check does not ask for an update every week.
+VFDB_TOLERANCE_DAYS = 30
 
 
 def vfdb_source_version():
@@ -238,9 +242,11 @@ def check_vfdb(db_root):
     if source_date is None or not m:
         return DbStatus(name, local, source_date and source_date.isoformat(), UNKNOWN, command,
                         "VFDB publishes no version; no comparable date")
-    local_date = datetime.date.fromisoformat(m.group())
-    status = OUTDATED if source_date > local_date else UP_TO_DATE
-    return DbStatus(name, local, source_date.isoformat(), status, command)
+    days_newer = (source_date - datetime.date.fromisoformat(m.group())).days
+    if days_newer >= VFDB_TOLERANCE_DAYS:
+        return DbStatus(name, local, source_date.isoformat(), OUTDATED, command)
+    note = "source file {} days newer (flagged from {} days)".format(days_newer, VFDB_TOLERANCE_DAYS) if days_newer > 0 else ""
+    return DbStatus(name, local, source_date.isoformat(), UP_TO_DATE, command, note)
 
 
 def git_local_head(path):
@@ -310,26 +316,56 @@ def check_mefinder(db_root):
     return _compare(name, local, latest, command)
 
 
-def _models_checker(name, folder, repo):
-    command = "dfast_file_downloader.py --modules defense"
-
-    def check(db_root):
-        metadata = os.path.join(db_root, "defense_finder_models", folder, "metadata.yml")
-        if not os.path.exists(metadata):
-            return DbStatus(name, None, None, NOT_INSTALLED, command)
-        with open(metadata) as f:
-            m = re.search(r"^vers:\s*(\S+)", f.read(), re.M)
-        local = m.group(1) if m else None
-        tags, error = _query(name, local, command, github_tags, repo)
-        if error:
-            return error
-        return _compare(name, local, _highest(tags), command)
-    return check
+DEFENSE_COMMAND = "dfast_file_downloader.py --modules defense"
 
 
-check_defensefinder = checker("DefenseFinder models")(
-    _models_checker("DefenseFinder models", "defense-finder-models", "mdmparis/defense-finder-models"))
-check_casfinder = checker("CasFinder")(_models_checker("CasFinder", "CasFinder", "macsy-models/CasFinder"))
+def _models_version(db_root, folder):
+    """The `vers:` of defense_finder_models/<folder>/metadata.yml, "" when it has none, None when not installed."""
+    metadata = os.path.join(db_root, "defense_finder_models", folder, "metadata.yml")
+    if not os.path.exists(metadata):
+        return None
+    with open(metadata) as f:
+        m = re.search(r"^vers:\s*(\S+)", f.read(), re.M)
+    return m.group(1) if m else ""
+
+
+@checker("DefenseFinder models")
+def check_defensefinder(db_root):
+    name = "DefenseFinder models"
+    local = _models_version(db_root, "defense-finder-models")
+    if local is None:
+        return DbStatus(name, None, None, NOT_INSTALLED, DEFENSE_COMMAND)
+    tags, error = _query(name, local, DEFENSE_COMMAND, github_tags, "mdmparis/defense-finder-models")
+    if error:
+        return error
+    return _compare(name, local, _highest(tags), DEFENSE_COMMAND)
+
+
+def defensefinder_casfinder_pin():
+    """The CasFinder version that the installed defense-finder installs (`defense-finder update` runs
+    `macsydata install CasFinder==<version>`), or None when defense-finder is not installed or pins none."""
+    spec = importlib.util.find_spec("defense_finder_updater")
+    if spec is None or not spec.origin:
+        return None
+    with open(spec.origin) as f:
+        m = re.search(r"CasFinder==(\d+(?:\.\d+)*)", f.read())
+    return m.group(1) if m else None
+
+
+@checker("CasFinder")
+def check_casfinder(db_root):
+    # Compared with the version defense-finder pins, not with GitHub: --modules defense can only install that one.
+    name = "CasFinder"
+    local = _models_version(db_root, "CasFinder")
+    if local is None:
+        return DbStatus(name, None, None, NOT_INSTALLED, DEFENSE_COMMAND)
+    pin = defensefinder_casfinder_pin()
+    if pin is None:
+        return DbStatus(name, local, None, UNKNOWN, DEFENSE_COMMAND,
+                        "defense-finder not found; the CasFinder version it installs is unknown")
+    status = _compare(name, local, pin, DEFENSE_COMMAND)
+    status.note = "the version installed by defense-finder"
+    return status
 
 
 # ---- the whole check ----

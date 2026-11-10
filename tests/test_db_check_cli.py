@@ -20,12 +20,21 @@ def _snapshot(root):
                   for d, _, files in os.walk(root) for f in files)
 
 
-def test_check_update_on_empty_root_needs_no_network(tmp_path):
+def test_check_update_on_empty_root_is_an_error(tmp_path):
+    # an empty or unmounted DB root must not pass silently (the weekly job would never mail)
     r = run("--check_update", "--dbroot", str(tmp_path), env=NO_NETWORK)
-    assert r.returncode == 0, r.stderr
+    assert r.returncode == 2, r.stdout + r.stderr
     rows = [line for line in r.stdout.splitlines() if "not installed" in line]
     assert len(rows) == 10
+    assert "No reference DB found" in r.stderr
     assert os.listdir(str(tmp_path)) == []
+
+
+def test_check_update_on_missing_root_is_an_error(tmp_path):
+    r = run("--check_update", "--dbroot", str(tmp_path / "missing"), env=NO_NETWORK)
+    assert r.returncode == 2
+    assert "is not a directory" in r.stderr
+    assert not (tmp_path / "missing").exists()
 
 
 def test_check_update_leaves_root_untouched(tmp_path):
