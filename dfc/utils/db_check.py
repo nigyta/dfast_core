@@ -1,0 +1,243 @@
+# coding: UTF8
+"""Check the external reference DBs in a DB root against their sources (dfast_file_downloader.py --check_update).
+
+Each checker reads the local version from files in the DB root and the latest version from the source (small HTTP
+requests, `git ls-remote`, JSON APIs), and returns a DbStatus. The check never writes to the DB root. A DB that is not
+installed is not queried. A failing query makes that DB `unreachable`; it never marks a DB `outdated`.
+"""
+import datetime
+import email.utils
+import glob
+import json
+import os
+import re
+import subprocess
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+
+from dfc import dfast_version
+from dfc.tools.barrnap import RFAM_RELEASE
+from dfc.utils.reference_sources import NCBIFAM_RELEASE
+
+UP_TO_DATE = "up-to-date"
+OUTDATED = "outdated"
+NEW_RELEASE = "new release"
+NOT_INSTALLED = "not installed"
+UNKNOWN = "unknown"
+UNREACHABLE = "unreachable"
+
+NEEDS_DFAST_UPDATE = "needs a DFAST update"
+HTTP_TIMEOUT = 20
+GIT_TIMEOUT = 30
+NETWORK_ERRORS = (OSError, subprocess.SubprocessError, ValueError)  # URLError/HTTPError are OSErrors, JSON errors ValueErrors
+
+
+@dataclass
+class DbStatus:
+    name: str
+    local: "str | None"
+    latest: "str | None"
+    status: str
+    command: str
+    note: str = ""
+
+
+def parse_version(text):
+    """The first dotted number in the text as a tuple of ints, e.g. "cdd version 3.21" -> (3, 21); None if none."""
+    m = re.search(r"\d+(?:\.\d+)*", text or "")
+    return tuple(int(x) for x in m.group().split(".")) if m else None
+
+
+# ---- network helpers (they raise on failure; the checkers convert errors to UNREACHABLE) ----
+
+def _open(url, method="GET", timeout=HTTP_TIMEOUT):
+    request = urllib.request.Request(url, method=method, headers={"User-Agent": "dfast_core/{}".format(dfast_version)})
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
+def fetch_text(url, timeout=HTTP_TIMEOUT, max_bytes=2000000):
+    with _open(url, timeout=timeout) as response:
+        return response.read(max_bytes).decode("utf-8", errors="replace")
+
+
+def fetch_json(url, timeout=HTTP_TIMEOUT):
+    return json.loads(fetch_text(url, timeout=timeout))
+
+
+def http_last_modified(url, timeout=HTTP_TIMEOUT):
+    """The Last-Modified date of a URL (HTTP HEAD), or None when the server does not send one."""
+    with _open(url, method="HEAD", timeout=timeout) as response:
+        value = response.headers.get("Last-Modified")
+    return email.utils.parsedate_to_datetime(value).date() if value else None
+
+
+def _git(args, timeout=GIT_TIMEOUT):
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    return subprocess.run(["git"] + args, capture_output=True, text=True, timeout=timeout, check=True, env=env).stdout
+
+
+def git_remote_head(url, timeout=GIT_TIMEOUT):
+    out = _git(["ls-remote", url, "HEAD"], timeout=timeout).split()
+    if not out:
+        raise ValueError("no HEAD in {}".format(url))
+    return out[0]
+
+
+def git_remote_tags(url, timeout=GIT_TIMEOUT):
+    tags = []
+    for line in _git(["ls-remote", "--tags", url], timeout=timeout).splitlines():
+        ref = line.split()[-1]
+        if not ref.endswith("^{}"):
+            tags.append(ref.rsplit("/", 1)[-1])
+    return tags
+
+
+def github_tags(repo, timeout=HTTP_TIMEOUT):
+    return [tag["name"] for tag in fetch_json("https://api.github.com/repos/{}/tags".format(repo), timeout=timeout)]
+
+
+# ---- helpers for checkers ----
+
+def _read_first_line(path):
+    with open(path) as f:
+        return f.readline().strip()
+
+
+def _highest(versions):
+    parsed = [(parse_version(v), v) for v in versions if parse_version(v)]
+    if not parsed:
+        raise ValueError("no version found")
+    return max(parsed)[1]
+
+
+def _compare(name, local, latest, command):
+    """outdated when the latest version is higher than the local one, unknown when either has no version."""
+    if parse_version(local) is None or parse_version(latest) is None:
+        return DbStatus(name, local, latest, UNKNOWN, command)
+    status = OUTDATED if parse_version(latest) > parse_version(local) else UP_TO_DATE
+    return DbStatus(name, local, latest, status, command)
+
+
+def _pinned_release(name, local, latest, pinned, command):
+    """For a DB whose release is pinned in DFAST: older than the pin -> outdated; a newer release at the source than
+    the pin -> new release (DFAST must change before it can be downloaded)."""
+    if parse_version(local) < parse_version(pinned):
+        return DbStatus(name, local, latest, OUTDATED, command)
+    if parse_version(latest) > parse_version(pinned):
+        return DbStatus(name, local, latest, NEW_RELEASE, command, NEEDS_DFAST_UPDATE)
+    return DbStatus(name, local, latest, UP_TO_DATE, command)
+
+
+def checker(name):
+    """Registers a checker; its name labels the record when the checker itself fails."""
+    def register(func):
+        func.db_name = name
+        CHECKERS.append(func)
+        return func
+    return register
+
+
+CHECKERS = []
+
+
+def _query(name, local, command, func, *args):
+    """Run a source query. Returns (value, None), or (None, DbStatus UNREACHABLE) when the query fails."""
+    try:
+        return func(*args), None
+    except NETWORK_ERRORS as e:
+        return None, DbStatus(name, local, None, UNREACHABLE, command, "{}: {}".format(type(e).__name__, e))
+
+
+# ---- checkers ----
+
+@checker("CDD")
+def check_cdd(db_root):
+    name, command = "CDD", "dfast_file_downloader.py --cdd Cog"
+    info = os.path.join(db_root, "cdd", "rpsbproc_data", "cdd.info")
+    if not os.path.exists(info):
+        return DbStatus(name, None, None, NOT_INSTALLED, command)
+    local = _read_first_line(info)
+    text, error = _query(name, local, command, fetch_text, "https://ftp.ncbi.nlm.nih.gov/pub/mmdb/cdd/cdd.info")
+    if error:
+        return error
+    return _compare(name, local, text.strip().splitlines()[0].strip(), command)
+
+
+@checker("NCBIfam")
+def check_ncbifam(db_root):
+    name, command = "NCBIfam", "dfast_file_downloader.py --hmm NCBIfam"
+    releases = [m.group(1) for m in (re.match(r"NCBIfam_(\d+(?:\.\d+)*)\.LIB$", os.path.basename(p))
+                                     for p in glob.glob(os.path.join(db_root, "hmm", "NCBIfam_*.LIB"))) if m]
+    if not releases:
+        return DbStatus(name, None, None, NOT_INSTALLED, command)
+    local = _highest(releases)
+    listing, error = _query(name, local, command, fetch_text, "https://ftp.ncbi.nlm.nih.gov/hmm/")
+    if error:
+        return error
+    latest = _highest(re.findall(r'href="(\d+(?:\.\d+)*)/"', listing))
+    return _pinned_release(name, local, latest, NCBIFAM_RELEASE, command)
+
+
+@checker("Rfam")
+def check_rfam(db_root):
+    name, command = "Rfam", "dfast_file_downloader.py --rrna rfam"
+    releases = [m.group(1) for m in (re.match(r"Rfam_(\d+(?:\.\d+)*)_bac\.hmm$", os.path.basename(p))
+                                     for p in glob.glob(os.path.join(db_root, "rrna", "Rfam_*_bac.hmm"))) if m]
+    if not releases:
+        return DbStatus(name, None, None, NOT_INSTALLED, command)
+    local = _highest(releases)
+    readme, error = _query(name, local, command, fetch_text, "https://ftp.ebi.ac.uk/pub/databases/Rfam/CURRENT/README")
+    if error:
+        return error
+    m = re.search(r"Release\s+(\d+(?:\.\d+)*)", readme)
+    if not m:
+        return DbStatus(name, local, None, UNKNOWN, command, "no release number in the Rfam README")
+    return _pinned_release(name, local, m.group(1), RFAM_RELEASE, command)
+
+
+@checker("CARD")
+def check_card(db_root):
+    name, command = "CARD", "dfast_file_downloader.py --modules amr"
+    version_file = os.path.join(db_root, "card", "CARD.version")
+    if not os.path.exists(version_file):
+        return DbStatus(name, None, None, NOT_INSTALLED, command)
+    local = _read_first_line(version_file)
+    page, error = _query(name, local, command, fetch_text, "https://card.mcmaster.ca/download")
+    if error:
+        return error
+    versions = re.findall(r"broadstreet-v(\d+(?:\.\d+)*)\.tar\.bz2", page)
+    if not versions:
+        return DbStatus(name, local, None, UNKNOWN, command, "no version on the CARD download page")
+    return _compare(name, local, _highest(versions), command)
+
+
+# ---- the whole check ----
+
+def check_all(db_root):
+    """One DbStatus per checker, in CHECKERS order. A checker that fails is reported as unknown; the rest still run."""
+    statuses = []
+    for func in CHECKERS:
+        try:
+            statuses.append(func(db_root))
+        except Exception as e:  # a bug or an unexpected file must not stop the other checks
+            statuses.append(DbStatus(getattr(func, "db_name", func.__name__), None, None, UNKNOWN, "",
+                                     "check failed: {}: {}".format(type(e).__name__, e)))
+    return statuses
+
+
+def needs_attention(statuses):
+    return any(s.status in (OUTDATED, NEW_RELEASE) for s in statuses)
+
+
+def format_table(db_root, statuses):
+    header = ("DB", "Local", "Latest", "Status", "Update")
+    rows = [(s.name, s.local or "-", s.latest or "-", s.status, s.command) for s in statuses]
+    widths = [max(len(r[i]) for r in [header] + rows) for i in range(len(header) - 1)]
+    lines = ["Reference DBs in {} (checked {})".format(db_root, datetime.date.today().isoformat()), ""]
+    for row in [header] + rows:
+        lines.append("  ".join(cell.ljust(widths[i]) for i, cell in enumerate(row[:-1])) + "  " + row[-1])
+    notes = ["  {}: {}".format(s.name, s.note) for s in statuses if s.note]
+    if notes:
+        lines += ["", "Notes:"] + notes
+    return "\n".join(lines) + "\n"
