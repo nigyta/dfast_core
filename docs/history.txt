@@ -1,3 +1,6 @@
+Ver 1.6.2 (unreleased) ---------------------------------------
+'dfast_file_downloader.py --check_update' compares the external reference data in DB_ROOT (CDD, NCBIfam, Rfam, CARD, VFDB, PlasmidFinder and its extra databases, MobileElementFinder, DefenseFinder and CasFinder models) with their sources and reports which ones are outdated, with the command that updates each. It downloads nothing and exits with status 1 when a DB is outdated or a new release needs a DFAST update. The check is in dfc/utils/db_check.py so that DFAST can use it later. The MobileElementFinder setup now records its version in mefinder_db/mefinder.version, and the VFDB download records the date of the source file when the server sends one; DBs set up earlier show these as 'unknown' until they are downloaded again.
+
 Ver 1.6.1 (20261109) ---------------------------------------
 Fixed: DFAST stopped with "AttributeError: 'HmmHit' object has no attribute 'id'" when an rRNA or tRNA overlapped a CDS named by an HMM hit (NCBIfam, since Ver 1.5.0). The rRNA or tRNA is now removed as intended and the CDS is kept.
 

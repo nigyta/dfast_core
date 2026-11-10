@@ -118,11 +118,14 @@ parser.add_argument("--defensefinder", action="store_true",
                          help="DefenseFinder models (defense-finder update). License: CC BY-NC-SA 4.0")
 parser.add_argument("--modules", nargs='+', choices=MODULES + ("all",),
                          help="Reference data for the accessory modules of dfast --modules. [{}|all]".format("|".join(MODULES)), metavar="STR")
+parser.add_argument("--check_update", action="store_true",
+                         help="Check the reference DBs in DB_ROOT against their sources and report which ones are outdated.\n"
+                              "Downloads nothing. Exit status 1 when a DB is outdated or a new release needs a DFAST update")
 parser.add_argument("--no_indexing", action="store_true",
                          help="Do not perform database indexing")
 group_out = parser.add_mutually_exclusive_group()
 group_out.add_argument("-o", "--out", help="Output directory (default: current directory.\nFor --assembly, --assembly_fasta. Not allowed with argument --dbroot)", type=str, metavar="PATH")
-group_out.add_argument("-d", "--dbroot", help="DB root directory (default: APP_ROOT/db.\nFor --protein, --cdd, --hmm, --plasmidfinder, --mefinder, --defensefinder. Not allowed with argument --out)", type=str, metavar="PATH")
+group_out.add_argument("-d", "--dbroot", help="DB root directory (default: APP_ROOT/db.\nFor --protein, --cdd, --hmm, --plasmidfinder, --mefinder, --defensefinder, --check_update. Not allowed with argument --out)", type=str, metavar="PATH")
 
 args = parser.parse_args()
 
@@ -132,7 +135,7 @@ args.plasmidfinder = args.plasmidfinder or "plasmid" in modules
 args.mefinder = args.mefinder or "mge" in modules
 args.defensefinder = args.defensefinder or "defense" in modules
 
-if all(x is None for x in [args.protein, args.rrna, args.cdd, args.hmm, args.assembly, args.assembly_fasta, args.modules]) and not (args.plasmidfinder or args.mefinder or args.defensefinder):
+if all(x is None for x in [args.protein, args.rrna, args.cdd, args.hmm, args.assembly, args.assembly_fasta, args.modules]) and not (args.plasmidfinder or args.mefinder or args.defensefinder or args.check_update):
     parser.print_help()
     exit()
 
@@ -458,6 +461,13 @@ def get_db_root(args):
         db_root = os.path.join(app_root, "db")
     return db_root
 
+
+if args.check_update:
+    from dfc.utils.db_check import check_all, format_table, needs_attention
+    db_root = get_db_root(args)
+    statuses = check_all(db_root)
+    print(format_table(db_root, statuses), end="")
+    sys.exit(1 if needs_attention(statuses) else 0)
 
 if args.protein:
     db_root = get_db_root(args)

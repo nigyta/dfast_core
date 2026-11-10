@@ -274,10 +274,11 @@ def check_plasmidfinder_extra(db_root):
         return DbStatus(name, None, None, NOT_INSTALLED, command)
     pinned = [d["filename"] for d in PLASMIDFINDER_EXTRA_DATABASES]
     present = [f for f in pinned if os.path.exists(os.path.join(path, f))]
-    local = ", ".join(present) or None
+    local = "{}/{} pinned files".format(len(present), len(pinned))
     missing = [f for f in pinned if f not in present]
     if missing:
-        return DbStatus(name, local, ", ".join(pinned), OUTDATED, command, "missing: " + ", ".join(missing))
+        return DbStatus(name, local, "{} pinned files".format(len(pinned)), OUTDATED, command,
+                        "missing: " + ", ".join(missing))
     newer = []
     for db in PLASMIDFINDER_EXTRA_DATABASES:
         article, error = _query(name, local, command, fetch_json,

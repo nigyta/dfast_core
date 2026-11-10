@@ -133,6 +133,11 @@ ln -s $DFAST_APP_ROOT/scripts/dfast_file_downloader.py /usr/local/bin/
     ```
     dfast_file_downloader.py -h
     ```
+* **Checking for updates.**
+    ```
+    dfast_file_downloader.py --check_update
+    ```
+    Compares the external reference data in DB_ROOT (CDD, NCBIfam, Rfam, CARD, VFDB, PlasmidFinder, MobileElementFinder and the DefenseFinder/CasFinder models) with their sources and prints, for each, the local version, the latest version, the status and the command that updates it. Nothing is downloaded or changed. The status is `up-to-date`, `outdated`, `new release` (a newer release that this DFAST version cannot download yet), `not installed`, `unknown` (no comparable version) or `unreachable` (the source could not be queried). The exit status is 1 when a DB is `outdated` or has a `new release`, so the command can be run from cron.
 
 The `dfast_file_downloader.py` script downloads the protein databases from our web service (https://dfast.ddbj.nig.ac.jp), and the other reference data from their original sources (NCBI, Rfam and the Barrnap repository). If file downloads from our web service fail due to server maintenance or other issues, please manually obtain the reference data from [this site](https://dfast.annotation.jp).
 
