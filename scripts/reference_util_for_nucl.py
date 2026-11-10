@@ -199,8 +199,10 @@ if args.card:
 if args.vfdb:
     if not args.vfdb_update_date:
         import datetime
-        VFDB_VERSION = datetime.datetime.now().strftime("%Y-%m-%d") + " (latest)"
-        logger.info(f"VFDB update date not specified. Will download latest data (timestamp: {VFDB_VERSION}).")
+        from dfc.utils.db_check import vfdb_source_version
+        # The date of the source file when the server sends one (compared by --check_update), else today's date
+        VFDB_VERSION = vfdb_source_version() or datetime.datetime.now().strftime("%Y-%m-%d") + " (latest)"
+        logger.info(f"VFDB update date not specified. Will download latest data (version label: {VFDB_VERSION}).")
     else:
         VFDB_VERSION = args.vfdb_update_date
         logger.info(f"VFDB update date is set to '{VFDB_VERSION}'.")

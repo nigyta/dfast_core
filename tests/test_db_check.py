@@ -134,3 +134,145 @@ def test_needs_attention_and_table():
     for text in ("/data/db", "CARD", "CDD", "Rfam", "VFDB", OUTDATED, NEW_RELEASE, UNREACHABLE,
                  "dfast_file_downloader.py --cdd Cog", "needs a DFAST update"):
         assert text in table
+
+
+# ---- Task 3: VFDB, PlasmidFinder, MobileElementFinder, DefenseFinder models ----
+
+import datetime
+import urllib.error as _urlerror
+
+from dfc.utils.db_check import (check_casfinder, check_defensefinder, check_mefinder, check_plasmidfinder_db,
+                                check_plasmidfinder_extra, check_vfdb, git_local_head, vfdb_source_version)
+from dfc.utils.reference_sources import PLASMIDFINDER_EXTRA_DATABASES, figshare_file_id
+
+
+def test_vfdb_source_date_newer_is_outdated(tmp_path, monkeypatch):
+    _write(tmp_path, "vfdb/VFDB.version", "2026-10-04 (latest)")
+    monkeypatch.setattr(db_check, "http_last_modified", lambda url, **kw: datetime.date(2026, 11, 1))
+    status = check_vfdb(str(tmp_path))
+    assert (status.local, status.latest, status.status) == ("2026-10-04 (latest)", "2026-11-01", OUTDATED)
+    assert status.command == "dfast_file_downloader.py --modules vf"
+
+
+def test_vfdb_source_date_older_is_up_to_date(tmp_path, monkeypatch):
+    _write(tmp_path, "vfdb/VFDB.version", "2026-10-04 (latest)")
+    monkeypatch.setattr(db_check, "http_last_modified", lambda url, **kw: datetime.date(2026, 9, 1))
+    assert check_vfdb(str(tmp_path)).status == UP_TO_DATE
+
+
+def test_vfdb_no_source_date_is_unknown(tmp_path, monkeypatch):
+    _write(tmp_path, "vfdb/VFDB.version", "2026-10-04 (latest)")
+    monkeypatch.setattr(db_check, "http_last_modified", lambda url, **kw: None)
+    assert check_vfdb(str(tmp_path)).status == UNKNOWN
+
+
+def test_vfdb_source_version_label(monkeypatch):
+    monkeypatch.setattr(db_check, "http_last_modified", lambda url, **kw: datetime.date(2026, 11, 1))
+    assert vfdb_source_version() == "2026-11-01 (source date)"
+
+    def fail(url, **kw):
+        raise _urlerror.URLError("down")
+    monkeypatch.setattr(db_check, "http_last_modified", fail)
+    assert vfdb_source_version() is None
+
+
+def test_plasmidfinder_db_commit_differs(tmp_path, monkeypatch):
+    os.makedirs(os.path.join(str(tmp_path), "plasmidfinder_db", ".git"))
+    monkeypatch.setattr(db_check, "git_local_head", lambda path: "07648fddc4c6cf0330c9fc041dd6f52b4a69f8d6")
+    monkeypatch.setattr(db_check, "git_remote_head", lambda url, **kw: "abcdef0123456789abcdef0123456789abcdef01")
+    status = check_plasmidfinder_db(str(tmp_path))
+    assert (status.local, status.latest, status.status) == ("07648fd", "abcdef0", OUTDATED)
+    assert status.command == "dfast_file_downloader.py --modules plasmid"
+
+
+def test_git_local_head_ignores_ownership(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_git(args, timeout=30):
+        calls.append(args)
+        return "07648fddc4c6\n"
+    monkeypatch.setattr(db_check, "_git", fake_git)
+    assert git_local_head(str(tmp_path)) == "07648fddc4c6"
+    assert calls[0][:2] == ["-c", "safe.directory=*"]
+
+
+def _pf_root(tmp_path, filenames):
+    os.makedirs(os.path.join(str(tmp_path), "plasmidfinder_db"), exist_ok=True)
+    for name in filenames:
+        _write(tmp_path, "plasmidfinder_db/" + name, ">x\nACGT\n")
+
+
+def _figshare(article_files):
+    """fetch_json stand-in: article id -> list of current file ids."""
+    def fetch(url, **kw):
+        article = int(url.rstrip("/").rsplit("/", 1)[1])
+        return {"files": [{"id": i} for i in article_files[article]]}
+    return fetch
+
+
+PINNED = {d["figshare_article"]: [figshare_file_id(d["url"])] for d in PLASMIDFINDER_EXTRA_DATABASES}
+
+
+def test_plasmidfinder_extra_missing_pinned_file_is_outdated(tmp_path, monkeypatch):
+    _pf_root(tmp_path, ["PseudomonasRepDB_v1.0.fsa", "WHRepDB_v1.1.fsa", "AcinetobacterPlasmidTyping_v3.fsa"])
+    monkeypatch.setattr(db_check, "fetch_json", _figshare(PINNED))
+    status = check_plasmidfinder_extra(str(tmp_path))
+    assert status.status == OUTDATED
+    assert "PseudomonasRepDB_v1.1.fsa" in status.note
+
+
+def test_plasmidfinder_extra_new_figshare_file_is_new_release(tmp_path, monkeypatch):
+    _pf_root(tmp_path, [d["filename"] for d in PLASMIDFINDER_EXTRA_DATABASES])
+    newer = dict(PINNED)
+    newer[31883887] = [99999999]
+    monkeypatch.setattr(db_check, "fetch_json", _figshare(newer))
+    status = check_plasmidfinder_extra(str(tmp_path))
+    assert status.status == NEW_RELEASE
+    assert "WHRepDB" in status.note and "needs a DFAST update" in status.note
+
+
+def test_plasmidfinder_extra_current(tmp_path, monkeypatch):
+    _pf_root(tmp_path, [d["filename"] for d in PLASMIDFINDER_EXTRA_DATABASES])
+    monkeypatch.setattr(db_check, "fetch_json", _figshare(PINNED))
+    assert check_plasmidfinder_extra(str(tmp_path)).status == UP_TO_DATE
+
+
+def test_mefinder_without_version_file_is_unknown(tmp_path, monkeypatch):
+    _write(tmp_path, "mefinder_db/mge_records.nin")
+    monkeypatch.setattr(db_check, "git_remote_tags", lambda url, **kw: ["v1.0.3", "v1.1.2"])
+    status = check_mefinder(str(tmp_path))
+    assert (status.local, status.latest, status.status) == (None, "1.1.2", UNKNOWN)
+
+
+def test_mefinder_outdated(tmp_path, monkeypatch):
+    _write(tmp_path, "mefinder_db/mge_records.nin")
+    _write(tmp_path, "mefinder_db/mefinder.version", "1.0.3\n")
+    monkeypatch.setattr(db_check, "git_remote_tags", lambda url, **kw: ["v1.0.3", "v1.1.2"])
+    status = check_mefinder(str(tmp_path))
+    assert (status.local, status.latest, status.status) == ("1.0.3", "1.1.2", OUTDATED)
+    assert status.command == "upgrade MobileElementFinder, then dfast_file_downloader.py --modules mge"
+
+
+def _models(tmp_path, folder, version):
+    _write(tmp_path, "defense_finder_models/{}/metadata.yml".format(folder),
+           "---\nmaintainer:\n  name: x\nvers: {}\n".format(version))
+
+
+def test_defensefinder_up_to_date(tmp_path, monkeypatch):
+    _models(tmp_path, "defense-finder-models", "3.1.0")
+    monkeypatch.setattr(db_check, "github_tags", lambda repo, **kw: ["3.1.0", "3.0.0", "2.0.2"])
+    status = check_defensefinder(str(tmp_path))
+    assert (status.local, status.latest, status.status) == ("3.1.0", "3.1.0", UP_TO_DATE)
+    assert status.command == "dfast_file_downloader.py --modules defense"
+
+
+def test_casfinder_outdated_and_github_403_unreachable(tmp_path, monkeypatch):
+    _models(tmp_path, "CasFinder", "3.1.0")
+    monkeypatch.setattr(db_check, "github_tags", lambda repo, **kw: ["3.1.1", "3.1.0"])
+    assert check_casfinder(str(tmp_path)).status == OUTDATED
+
+    def rate_limited(repo, **kw):
+        raise _urlerror.HTTPError("https://api.github.com", 403, "rate limit exceeded", {}, None)
+    monkeypatch.setattr(db_check, "github_tags", rate_limited)
+    status = check_casfinder(str(tmp_path))
+    assert (status.local, status.status) == ("3.1.0", UNREACHABLE)

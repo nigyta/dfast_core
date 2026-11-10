@@ -28,6 +28,7 @@ from dfc.utils.reffile_util import prepare_database, run_hmmpress, extract_hmm_m
 from dfc.utils.config_util import MODULES
 from dfc.tools.barrnap import RRNA_MODELS, RFAM_RELEASE, RFAM_FAMILIES, KINGDOMS
 from dfc.utils.reference_sources import NCBIFAM_RELEASE, PLASMIDFINDER_EXTRA_DATABASES
+from dfc.utils.db_check import parse_version
 
 
 try:
@@ -354,6 +355,15 @@ def retrieve_mefinder_reference(out_dir=".", no_indexing=False):
     if missing:
         logger.error(f"BLAST index incomplete, missing: {missing}")
         exit(1)
+    # 4. Record the installed version (its MGEdb ships with the package) for --check_update
+    out = subprocess.run([_mefinder(), "--version"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                         universal_newlines=True).stdout
+    version = parse_version(out)
+    if version:
+        with open(os.path.join(mefinder_db_dir, "mefinder.version"), "w") as f:
+            f.write(".".join(str(x) for x in version) + "\n")
+    else:
+        logger.warning("Could not read the MobileElementFinder version; mefinder.version not written.")
     logger.info(f"MobileElementFinder setup completed. Index at: {mefinder_db_dir}")
 
 

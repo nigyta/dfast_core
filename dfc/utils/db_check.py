@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from dfc import dfast_version
 from dfc.tools.barrnap import RFAM_RELEASE
-from dfc.utils.reference_sources import NCBIFAM_RELEASE
+from dfc.utils.reference_sources import NCBIFAM_RELEASE, PLASMIDFINDER_EXTRA_DATABASES, figshare_file_id
 
 UP_TO_DATE = "up-to-date"
 OUTDATED = "outdated"
@@ -210,6 +210,125 @@ def check_card(db_root):
     if not versions:
         return DbStatus(name, local, None, UNKNOWN, command, "no version on the CARD download page")
     return _compare(name, local, _highest(versions), command)
+
+
+VFDB_SOURCE_URL = "http://www.mgc.ac.cn/VFs/Down/VFDB_setB_nt.fas.gz"
+
+
+def vfdb_source_version():
+    """The VFDB version label recorded at download time, "<YYYY-MM-DD> (source date)", or None without a source date."""
+    try:
+        date = http_last_modified(VFDB_SOURCE_URL)
+    except NETWORK_ERRORS:
+        return None
+    return "{} (source date)".format(date.isoformat()) if date else None
+
+
+@checker("VFDB")
+def check_vfdb(db_root):
+    name, command = "VFDB", "dfast_file_downloader.py --modules vf"
+    version_file = os.path.join(db_root, "vfdb", "VFDB.version")
+    if not os.path.exists(version_file):
+        return DbStatus(name, None, None, NOT_INSTALLED, command)
+    local = _read_first_line(version_file)
+    source_date, error = _query(name, local, command, http_last_modified, VFDB_SOURCE_URL)
+    if error:
+        return error
+    m = re.search(r"\d{4}-\d{2}-\d{2}", local)
+    if source_date is None or not m:
+        return DbStatus(name, local, source_date and source_date.isoformat(), UNKNOWN, command,
+                        "VFDB publishes no version; no comparable date")
+    local_date = datetime.date.fromisoformat(m.group())
+    status = OUTDATED if source_date > local_date else UP_TO_DATE
+    return DbStatus(name, local, source_date.isoformat(), status, command)
+
+
+def git_local_head(path):
+    """The HEAD commit of a local checkout (owned by anyone: the container user differs from the owner)."""
+    return _git(["-c", "safe.directory=*", "-C", path, "rev-parse", "HEAD"]).strip() or None
+
+
+@checker("PlasmidFinder DB")
+def check_plasmidfinder_db(db_root):
+    name, command = "PlasmidFinder DB", "dfast_file_downloader.py --modules plasmid"
+    path = os.path.join(db_root, "plasmidfinder_db")
+    if not os.path.isdir(os.path.join(path, ".git")):
+        return DbStatus(name, None, None, NOT_INSTALLED, command)
+    local, error = _query(name, None, command, git_local_head, path)
+    if error:
+        error.note = "cannot read the local commit: " + error.note
+        error.status = UNKNOWN
+        return error
+    latest, error = _query(name, local[:7], command, git_remote_head,
+                           "https://bitbucket.org/genomicepidemiology/plasmidfinder_db.git")
+    if error:
+        return error
+    return DbStatus(name, local[:7], latest[:7], UP_TO_DATE if local == latest else OUTDATED, command)
+
+
+@checker("PlasmidFinder extra DBs")
+def check_plasmidfinder_extra(db_root):
+    name, command = "PlasmidFinder extra DBs", "dfast_file_downloader.py --modules plasmid"
+    path = os.path.join(db_root, "plasmidfinder_db")
+    if not os.path.isdir(path):
+        return DbStatus(name, None, None, NOT_INSTALLED, command)
+    pinned = [d["filename"] for d in PLASMIDFINDER_EXTRA_DATABASES]
+    present = [f for f in pinned if os.path.exists(os.path.join(path, f))]
+    local = ", ".join(present) or None
+    missing = [f for f in pinned if f not in present]
+    if missing:
+        return DbStatus(name, local, ", ".join(pinned), OUTDATED, command, "missing: " + ", ".join(missing))
+    newer = []
+    for db in PLASMIDFINDER_EXTRA_DATABASES:
+        article, error = _query(name, local, command, fetch_json,
+                                "https://api.figshare.com/v2/articles/{}".format(db["figshare_article"]))
+        if error:
+            return error
+        if figshare_file_id(db["url"]) not in [f.get("id") for f in article.get("files", [])]:
+            newer.append(db["name"])
+    if newer:
+        return DbStatus(name, local, "newer file on figshare", NEW_RELEASE, command,
+                        "{} ({})".format(", ".join(newer), NEEDS_DFAST_UPDATE))
+    return DbStatus(name, local, local, UP_TO_DATE, command)
+
+
+@checker("MobileElementFinder")
+def check_mefinder(db_root):
+    name, command = "MobileElementFinder", "upgrade MobileElementFinder, then dfast_file_downloader.py --modules mge"
+    path = os.path.join(db_root, "mefinder_db")
+    if not os.path.exists(os.path.join(path, "mge_records.nin")):
+        return DbStatus(name, None, None, NOT_INSTALLED, command)
+    version_file = os.path.join(path, "mefinder.version")
+    local = _read_first_line(version_file) if os.path.exists(version_file) else None
+    tags, error = _query(name, local, command, git_remote_tags, "https://bitbucket.org/mhkj/mge_finder.git")
+    if error:
+        return error
+    latest = ".".join(str(x) for x in parse_version(_highest(tags)))
+    if local is None:
+        return DbStatus(name, None, latest, UNKNOWN, command, "no mefinder.version (index built before this check existed)")
+    return _compare(name, local, latest, command)
+
+
+def _models_checker(name, folder, repo):
+    command = "dfast_file_downloader.py --modules defense"
+
+    def check(db_root):
+        metadata = os.path.join(db_root, "defense_finder_models", folder, "metadata.yml")
+        if not os.path.exists(metadata):
+            return DbStatus(name, None, None, NOT_INSTALLED, command)
+        with open(metadata) as f:
+            m = re.search(r"^vers:\s*(\S+)", f.read(), re.M)
+        local = m.group(1) if m else None
+        tags, error = _query(name, local, command, github_tags, repo)
+        if error:
+            return error
+        return _compare(name, local, _highest(tags), command)
+    return check
+
+
+check_defensefinder = checker("DefenseFinder models")(
+    _models_checker("DefenseFinder models", "defense-finder-models", "mdmparis/defense-finder-models"))
+check_casfinder = checker("CasFinder")(_models_checker("CasFinder", "CasFinder", "macsy-models/CasFinder"))
 
 
 # ---- the whole check ----
