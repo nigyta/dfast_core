@@ -27,6 +27,8 @@ sys.path.append(app_root)
 from dfc.utils.reffile_util import prepare_database, run_hmmpress, extract_hmm_models, build_rrna_hmm
 from dfc.utils.config_util import MODULES
 from dfc.tools.barrnap import RRNA_MODELS, RFAM_RELEASE, RFAM_FAMILIES, KINGDOMS
+from dfc.utils.reference_sources import NCBIFAM_RELEASE, PLASMIDFINDER_EXTRA_DATABASES
+from dfc.utils.db_check import parse_version
 
 
 try:
@@ -51,9 +53,7 @@ db_urls = {
     "pylori": host_dfast + "/dfc/distribution/DFAST-Hpylori.ref.gz",
 }
 
-# NCBI HMM collection used by PGAP (TIGR models maintained by NCBI, NCBIFAM, and models derived from PRK clusters).
-ncbifam_release = "20.0"
-ncbifam_url = "https://ftp.ncbi.nlm.nih.gov/hmm/{}/".format(ncbifam_release)
+ncbifam_url = "https://ftp.ncbi.nlm.nih.gov/hmm/{}/".format(NCBIFAM_RELEASE)
 hmm_urls = {
     "Pfam": "ftp://ftp.ebi.ac.uk//pub/databases/Pfam/releases/Pfam37.0/Pfam-A.hmm.gz",
     "dbCAN": "http://bcb.unl.edu/dbCAN2/download/dbCAN-HMMdb-V12.txt",
@@ -118,11 +118,14 @@ parser.add_argument("--defensefinder", action="store_true",
                          help="DefenseFinder models (defense-finder update). License: CC BY-NC-SA 4.0")
 parser.add_argument("--modules", nargs='+', choices=MODULES + ("all",),
                          help="Reference data for the accessory modules of dfast --modules. [{}|all]".format("|".join(MODULES)), metavar="STR")
+parser.add_argument("--check_update", action="store_true",
+                         help="Check the reference DBs in DB_ROOT against their sources and report which ones are outdated.\n"
+                              "Downloads nothing. Exit status 1 when a DB is outdated or a new release needs a DFAST update")
 parser.add_argument("--no_indexing", action="store_true",
                          help="Do not perform database indexing")
 group_out = parser.add_mutually_exclusive_group()
 group_out.add_argument("-o", "--out", help="Output directory (default: current directory.\nFor --assembly, --assembly_fasta. Not allowed with argument --dbroot)", type=str, metavar="PATH")
-group_out.add_argument("-d", "--dbroot", help="DB root directory (default: APP_ROOT/db.\nFor --protein, --cdd, --hmm, --plasmidfinder, --mefinder, --defensefinder. Not allowed with argument --out)", type=str, metavar="PATH")
+group_out.add_argument("-d", "--dbroot", help="DB root directory (default: APP_ROOT/db.\nFor --protein, --cdd, --hmm, --plasmidfinder, --mefinder, --defensefinder, --check_update. Not allowed with argument --out)", type=str, metavar="PATH")
 
 args = parser.parse_args()
 
@@ -132,7 +135,7 @@ args.plasmidfinder = args.plasmidfinder or "plasmid" in modules
 args.mefinder = args.mefinder or "mge" in modules
 args.defensefinder = args.defensefinder or "defense" in modules
 
-if all(x is None for x in [args.protein, args.rrna, args.cdd, args.hmm, args.assembly, args.assembly_fasta, args.modules]) and not (args.plasmidfinder or args.mefinder or args.defensefinder):
+if all(x is None for x in [args.protein, args.rrna, args.cdd, args.hmm, args.assembly, args.assembly_fasta, args.modules]) and not (args.plasmidfinder or args.mefinder or args.defensefinder or args.check_update):
     parser.print_help()
     exit()
 
@@ -167,7 +170,7 @@ def retrieve_ncbifam(out_dir=".", no_indexing=False):
     Download the NCBI HMM collection (hmm_PGAP.LIB) and its attribute table (hmm_PGAP.tsv), and make
     a TIGR-only subset. Writes NCBIfam_<release>.LIB, NCBIfam_<release>_TIGR.LIB and NCBIfam_<release>.tsv.
     """
-    prefix = os.path.join(out_dir, "NCBIfam_{}".format(ncbifam_release))
+    prefix = os.path.join(out_dir, "NCBIfam_{}".format(NCBIFAM_RELEASE))
     all_models, tigr_models, attributes = prefix + ".LIB", prefix + "_TIGR.LIB", prefix + ".tsv"
     for file_name, output_file in (("hmm_PGAP.tsv", attributes), ("hmm_PGAP.LIB", all_models)):
         logger.info("\tDownloading {}".format(ncbifam_url + file_name))
@@ -274,48 +277,6 @@ def retrieve_assembly_fasta(accession, out_dir="."):
     ftp.quit()
     return output_file
 
-plasmidfinder_extra_databases = [
-    # {
-    #     # figshare dataset: https://figshare.com/articles/dataset/repP_database_v1_0/31883911
-    #     "url": "https://ndownloader.figshare.com/files/63271042",
-    #     "filename": "repP_database_v2.fsa",
-    #     "db_prefix": "repP_database_v2",
-    #     "name": "repP",
-    #     "description": "repP plasmid replicons",
-    #     "fix_headers": False,
-    # },
-    {
-        # figshare dataset: https://doi.org/10.6084/m9.figshare.26778175 (v1.1)
-        "url": "https://ndownloader.figshare.com/files/69670398",
-        "filename": "PseudomonasRepDB_v1.1.fsa",
-        "db_prefix": "PseudomonasRepDB_v1.1",
-        "name": "PseudomonasRepDB",
-        "description": "PseudomonasRepDB database v1.1",
-        "fix_headers": False,
-    },
-    {
-        # figshare dataset: https://doi.org/10.6084/m9.figshare.31883887 (v1.1)
-        "url": "https://ndownloader.figshare.com/files/69662724",
-        "filename": "WHRepDB_v1.1.fsa",
-        "db_prefix": "WHRepDB_v1.1",
-        "name": "WHRepDB",
-        "description": "WHRepDB database v1.1",
-        "fix_headers": False,
-    },
-    {
-        # figshare dataset: https://figshare.com/articles/dataset/AcinetobacterPlasmidTyping_database_v3_0/30426412
-        # Github: https://github.com/MehradHamidian/AcinetobacterPlasmidTyping
-        "url": "https://ndownloader.figshare.com/files/58980199",
-        "filename": "AcinetobacterPlasmidTyping_v3.fsa",
-        "db_prefix": "AcinetobacterPlasmidTyping_v3",
-        "name": "APT DB",
-        "description": "AcinetobacterPlasmidTyping database v3",
-        # Headers contain spaces (e.g. ">R3-T1_1_NC010605.1 pACICU1_c38"), which
-        # blastn truncates at the space, causing ref_acc to be empty in PlasmidFinder v3.
-        # Replace spaces with underscores in FASTA headers to fix parsing.
-        "fix_headers": True,
-    },
-]
 
 
 def retrieve_plasmidfinder_reference(out_dir="."):
@@ -397,6 +358,15 @@ def retrieve_mefinder_reference(out_dir=".", no_indexing=False):
     if missing:
         logger.error(f"BLAST index incomplete, missing: {missing}")
         exit(1)
+    # 4. Record the installed version (its MGEdb ships with the package) for --check_update
+    out = subprocess.run([_mefinder(), "--version"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                         universal_newlines=True).stdout
+    version = parse_version(out)
+    if version:
+        with open(os.path.join(mefinder_db_dir, "mefinder.version"), "w") as f:
+            f.write(".".join(str(x) for x in version) + "\n")
+    else:
+        logger.warning("Could not read the MobileElementFinder version; mefinder.version not written.")
     logger.info(f"MobileElementFinder setup completed. Index at: {mefinder_db_dir}")
 
 
@@ -417,7 +387,7 @@ def _download_plasmidfinder_extra_databases(plasmid_db_dir):
     # PlasmidFinder v3 uses blastn with -subject <db>.fsa directly,
     # so no pre-built index (makeblastdb/KMA) is needed.
     config_file = os.path.join(plasmid_db_dir, "config")
-    for db in plasmidfinder_extra_databases:
+    for db in PLASMIDFINDER_EXTRA_DATABASES:
         output_file = os.path.join(plasmid_db_dir, db["filename"])
         logger.info(f'\tDownloading extra database: {db["filename"]} from {db["url"]}')
         try:
@@ -491,6 +461,21 @@ def get_db_root(args):
         db_root = os.path.join(app_root, "db")
     return db_root
 
+
+if args.check_update:
+    # Exit status: 0 nothing to update, 1 a DB is outdated or has a new release, 2 no DB root or no DB in it
+    # (a wrong path or a missing container bind must not pass silently).
+    from dfc.utils.db_check import NOT_INSTALLED, check_all, format_table, needs_attention
+    db_root = get_db_root(args)
+    if not os.path.isdir(db_root):
+        sys.stderr.write("DB root {} is not a directory.\n".format(db_root))
+        sys.exit(2)
+    statuses = check_all(db_root)
+    print(format_table(db_root, statuses), end="")
+    if all(s.status == NOT_INSTALLED for s in statuses):
+        sys.stderr.write("No reference DB found in {}.\n".format(db_root))
+        sys.exit(2)
+    sys.exit(1 if needs_attention(statuses) else 0)
 
 if args.protein:
     db_root = get_db_root(args)

@@ -100,3 +100,13 @@ def test_mefinder_not_installed_goes_to_install(tmp_path):
     proc = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
     assert proc.returncode == 1
     assert "Failed to clone MobileElementFinder" in proc.stderr and "FileNotFoundError" not in proc.stderr
+
+
+def test_mefinder_download_writes_version_file(tmp_path):
+    # After the index is built, the installed mefinder version is recorded for dfast_file_downloader.py --check_update.
+    bindir = str(tmp_path / "bin")
+    _make_fake_mefinder(bindir, _FAKE_GOOD)
+    dbroot = tmp_path / "db"
+    proc = _run_downloader(bindir, dbroot)
+    assert proc.returncode == 0, proc.stderr
+    assert (dbroot / "mefinder_db" / "mefinder.version").read_text().strip() == "1.1.2"
