@@ -27,6 +27,7 @@ sys.path.append(app_root)
 from dfc.utils.reffile_util import prepare_database, run_hmmpress, extract_hmm_models, build_rrna_hmm
 from dfc.utils.config_util import MODULES
 from dfc.tools.barrnap import RRNA_MODELS, RFAM_RELEASE, RFAM_FAMILIES, KINGDOMS
+from dfc.utils.reference_sources import NCBIFAM_RELEASE, PLASMIDFINDER_EXTRA_DATABASES
 
 
 try:
@@ -51,9 +52,7 @@ db_urls = {
     "pylori": host_dfast + "/dfc/distribution/DFAST-Hpylori.ref.gz",
 }
 
-# NCBI HMM collection used by PGAP (TIGR models maintained by NCBI, NCBIFAM, and models derived from PRK clusters).
-ncbifam_release = "20.0"
-ncbifam_url = "https://ftp.ncbi.nlm.nih.gov/hmm/{}/".format(ncbifam_release)
+ncbifam_url = "https://ftp.ncbi.nlm.nih.gov/hmm/{}/".format(NCBIFAM_RELEASE)
 hmm_urls = {
     "Pfam": "ftp://ftp.ebi.ac.uk//pub/databases/Pfam/releases/Pfam37.0/Pfam-A.hmm.gz",
     "dbCAN": "http://bcb.unl.edu/dbCAN2/download/dbCAN-HMMdb-V12.txt",
@@ -167,7 +166,7 @@ def retrieve_ncbifam(out_dir=".", no_indexing=False):
     Download the NCBI HMM collection (hmm_PGAP.LIB) and its attribute table (hmm_PGAP.tsv), and make
     a TIGR-only subset. Writes NCBIfam_<release>.LIB, NCBIfam_<release>_TIGR.LIB and NCBIfam_<release>.tsv.
     """
-    prefix = os.path.join(out_dir, "NCBIfam_{}".format(ncbifam_release))
+    prefix = os.path.join(out_dir, "NCBIfam_{}".format(NCBIFAM_RELEASE))
     all_models, tigr_models, attributes = prefix + ".LIB", prefix + "_TIGR.LIB", prefix + ".tsv"
     for file_name, output_file in (("hmm_PGAP.tsv", attributes), ("hmm_PGAP.LIB", all_models)):
         logger.info("\tDownloading {}".format(ncbifam_url + file_name))
@@ -274,48 +273,6 @@ def retrieve_assembly_fasta(accession, out_dir="."):
     ftp.quit()
     return output_file
 
-plasmidfinder_extra_databases = [
-    # {
-    #     # figshare dataset: https://figshare.com/articles/dataset/repP_database_v1_0/31883911
-    #     "url": "https://ndownloader.figshare.com/files/63271042",
-    #     "filename": "repP_database_v2.fsa",
-    #     "db_prefix": "repP_database_v2",
-    #     "name": "repP",
-    #     "description": "repP plasmid replicons",
-    #     "fix_headers": False,
-    # },
-    {
-        # figshare dataset: https://doi.org/10.6084/m9.figshare.26778175 (v1.1)
-        "url": "https://ndownloader.figshare.com/files/69670398",
-        "filename": "PseudomonasRepDB_v1.1.fsa",
-        "db_prefix": "PseudomonasRepDB_v1.1",
-        "name": "PseudomonasRepDB",
-        "description": "PseudomonasRepDB database v1.1",
-        "fix_headers": False,
-    },
-    {
-        # figshare dataset: https://doi.org/10.6084/m9.figshare.31883887 (v1.1)
-        "url": "https://ndownloader.figshare.com/files/69662724",
-        "filename": "WHRepDB_v1.1.fsa",
-        "db_prefix": "WHRepDB_v1.1",
-        "name": "WHRepDB",
-        "description": "WHRepDB database v1.1",
-        "fix_headers": False,
-    },
-    {
-        # figshare dataset: https://figshare.com/articles/dataset/AcinetobacterPlasmidTyping_database_v3_0/30426412
-        # Github: https://github.com/MehradHamidian/AcinetobacterPlasmidTyping
-        "url": "https://ndownloader.figshare.com/files/58980199",
-        "filename": "AcinetobacterPlasmidTyping_v3.fsa",
-        "db_prefix": "AcinetobacterPlasmidTyping_v3",
-        "name": "APT DB",
-        "description": "AcinetobacterPlasmidTyping database v3",
-        # Headers contain spaces (e.g. ">R3-T1_1_NC010605.1 pACICU1_c38"), which
-        # blastn truncates at the space, causing ref_acc to be empty in PlasmidFinder v3.
-        # Replace spaces with underscores in FASTA headers to fix parsing.
-        "fix_headers": True,
-    },
-]
 
 
 def retrieve_plasmidfinder_reference(out_dir="."):
@@ -417,7 +374,7 @@ def _download_plasmidfinder_extra_databases(plasmid_db_dir):
     # PlasmidFinder v3 uses blastn with -subject <db>.fsa directly,
     # so no pre-built index (makeblastdb/KMA) is needed.
     config_file = os.path.join(plasmid_db_dir, "config")
-    for db in plasmidfinder_extra_databases:
+    for db in PLASMIDFINDER_EXTRA_DATABASES:
         output_file = os.path.join(plasmid_db_dir, db["filename"])
         logger.info(f'\tDownloading extra database: {db["filename"]} from {db["url"]}')
         try:
