@@ -105,3 +105,13 @@ def test_all_skips_missing_defense_and_integron(tmp_path, monkeypatch, caplog):
     assert _enabled("tool_name", "IntegronFinder", config.CONTIG_ANNOTATION) == [False]
     assert "dfast_file_downloader.py --modules defense" in caplog.text
     assert 'conda install -c bioconda "integron_finder>=2.0.6"' in caplog.text
+
+
+def test_command_skips_model_version_check():
+    # bypass __init__, which runs the defense-finder executable
+    from dfc.tools.defense_finder import DefenseFinder as DefenseFinderTool
+    tool = DefenseFinderTool.__new__(DefenseFinderTool)
+    cmd = tool.get_command("query.faa", "out", "models", 2, "-a --skip-model-version-check")
+    assert cmd.count("--skip-model-version-check") == 1
+    assert "-a" in cmd and cmd[-1] == "query.faa"
+    assert "--skip-model-version-check" in tool.get_command("query.faa", "out", "models", 2)

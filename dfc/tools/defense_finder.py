@@ -18,8 +18,12 @@ class DefenseFinder(Tool):
     VERSION_ERROR_MSG = "DefenseFinder is required for --modules defense. Install it with 'conda install -c bioconda defense-finder'."
 
     def get_command(self, query_file, out_dir, models_dir, cpu, cmd_options=""):
+        # --skip-model-version-check: otherwise defense-finder asks the GitHub API for the latest
+        # models on every run (its cache is in $HOME, which a fresh container does not keep) and
+        # aborts with MacsyDataLimitError once the unauthenticated limit (60 requests/hour per IP)
+        # is reached. The models are installed by dfast_file_downloader.py, not updated here.
         cmd = ["defense-finder", "run", "--db-type", "gembase", "--models-dir", models_dir,
-               "-w", str(cpu), "-o", out_dir]
+               "-w", str(cpu), "-o", out_dir, "--skip-model-version-check"]
         if cmd_options:
-            cmd += cmd_options.split()
+            cmd += [opt for opt in cmd_options.split() if opt != "--skip-model-version-check"]
         return cmd + [query_file]
