@@ -139,7 +139,7 @@ ln -s $DFAST_APP_ROOT/scripts/dfast_file_downloader.py /usr/local/bin/
     ```
     Compares the external reference data in DB_ROOT (CDD, NCBIfam, Rfam, CARD, VFDB, PlasmidFinder, MobileElementFinder and the DefenseFinder/CasFinder models) with their sources and prints, for each, the local version, the latest version, the status and the command that updates it. Nothing is downloaded or changed. The status is `up-to-date`, `outdated`, `new release` (a newer release that this DFAST version cannot download yet), `not installed`, `unknown` (no comparable version) or `unreachable` (the source could not be queried). The exit status is 1 when a DB is `outdated` or has a `new release`, so the command can be run from cron.
 
-The `dfast_file_downloader.py` script downloads the protein databases from our web service (https://dfast.ddbj.nig.ac.jp), and the other reference data from their original sources (NCBI, Rfam and the Barrnap repository). If file downloads from our web service fail due to server maintenance or other issues, please manually obtain the reference data from [this site](https://dfast.annotation.jp).
+The `dfast_file_downloader.py` script downloads the protein databases from our web service (https://dfast.ddbj.nig.ac.jp), and the other reference data from their original sources (NCBI, Rfam and the Barrnap repository).
 
 ## Installation via conda
 DFAST is also available from [Bioconda](https://bioconda.github.io/recipes/dfast/README.html). Install with:
@@ -500,8 +500,3 @@ pip install "git+https://github.com/ddbj/dr_tools.git"
     https://academic.oup.com/bioinformatics/article/34/6/1037/4587587
 
 
-<!-- 
-## Important Notice 2025 Feb
-The reference data for DFAST is normally available from our web service (https://dfast.ddbj.nig.ac.jp). However, due to a system replacement on our institute’s supercomputer, the web service will be unavailable from mid-February to early March 2025. During this period, the `dfast_file_downloader.py` script will not work. Instead, please manually download the data (`dfast_core_db.tar.gz`) from https://dfast.annotation.jp and follow the instructions in the README file available at the site.
-
- -->
