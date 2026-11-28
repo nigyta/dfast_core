@@ -27,7 +27,7 @@ sys.path.append(app_root)
 from dfc.utils.reffile_util import prepare_database, run_hmmpress, extract_hmm_models, build_rrna_hmm
 from dfc.utils.config_util import MODULES
 from dfc.tools.barrnap import RRNA_MODELS, RFAM_RELEASE, RFAM_FAMILIES, KINGDOMS
-from dfc.utils.reference_sources import NCBIFAM_RELEASE, PLASMIDFINDER_EXTRA_DATABASES
+from dfc.utils.reference_sources import NCBIFAM_RELEASE, PLASMIDFINDER_EXTRA_DATABASES, fetch_dfast_reference
 from dfc.utils.db_check import parse_version
 
 
@@ -140,12 +140,12 @@ if all(x is None for x in [args.protein, args.rrna, args.cdd, args.hmm, args.ass
     exit()
 
 def retrieve_dfast_reference(db_name, out_dir="."):
-    target_url = db_urls[db_name]
-    target_file = os.path.basename(target_url)
-    output_file = os.path.join(out_dir, target_file)
-    request.urlretrieve(target_url, output_file)
-    logger.info("\tTarget URL: {}".format(target_url))
-    return output_file
+    # From the DFAST server, or from the GitHub mirror (nigyta/dfast_core_db) when the server is unreachable
+    try:
+        return fetch_dfast_reference(os.path.basename(db_urls[db_name]), out_dir, logger=logger)
+    except (OSError, ValueError) as e:
+        logger.error("Failed to download the DFAST reference '{}' from the DFAST server and its mirror: {}".format(db_name, e))
+        exit(1)
 
 
 def retrieve_rrna_model(model, out_dir="."):

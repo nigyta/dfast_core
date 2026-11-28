@@ -139,7 +139,7 @@ ln -s $DFAST_APP_ROOT/scripts/dfast_file_downloader.py /usr/local/bin/
     ```
     Compares the external reference data in DB_ROOT (CDD, NCBIfam, Rfam, CARD, VFDB, PlasmidFinder, MobileElementFinder and the DefenseFinder/CasFinder models) with their sources and prints, for each, the local version, the latest version, the status and the command that updates it. Nothing is downloaded or changed. The status is `up-to-date`, `outdated`, `new release` (a newer release that this DFAST version cannot download yet), `not installed`, `unknown` (no comparable version) or `unreachable` (the source could not be queried). The exit status is 1 when a DB is `outdated` or has a `new release`, so the command can be run from cron.
 
-The `dfast_file_downloader.py` script downloads the protein databases from our web service (https://dfast.ddbj.nig.ac.jp), and the other reference data from their original sources (NCBI, Rfam and the Barrnap repository).
+The `dfast_file_downloader.py` script downloads the protein databases from our web service (https://dfast.ddbj.nig.ac.jp), and the other reference data from their original sources (NCBI, Rfam and the Barrnap repository). When the web service cannot be reached (for example during maintenance of our supercomputer), the protein databases are downloaded from the mirror on GitHub ([nigyta/dfast_core_db](https://github.com/nigyta/dfast_core_db/releases)) and checked against its checksums.
 
 ## Installation via conda
 DFAST is also available from [Bioconda](https://bioconda.github.io/recipes/dfast/README.html). Install with:
