@@ -1,7 +1,7 @@
 #! /usr/bin/env python
 # coding:utf8
 
-import multiprocessing
+from dfc.utils.cpu_util import default_cpus
 
 import warnings
 from Bio import BiopythonWarning
@@ -17,7 +17,7 @@ class Config:
     WORK_DIR = "OUT"  # Overridden by --out or -o option 
 
     CPU = 3
-    # CPU = min(max(int(multiprocessing.cpu_count() / 2), 1), 4)  # Number of CPUs to use. Default: Half of the number of processor cores.
+    # CPU = default_cpus()  # Number of CPUs to use. Default: half of the CPUs available to this process (Slurm/taskset aware), 1 to 4.
     # Note that this is the global setting of CPU. You can also set different numbers of CPUs to each functional annotation processes. 
 
     FORCE_OVERWRITE = False  # Overridden to True by specifying --force option. 

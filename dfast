@@ -16,6 +16,7 @@ from dfc.utils.config_util import load_config, show_config, set_references, set_
     enable_genemarks2, \
     enable_metagenome_mode, disable_func_annotation, enable_modules, MODULES, enable_mag, set_hmm_db, set_rrna_model, set_rrna_kingdoms
 from dfc.utils.fix_origin import fix_origin
+from dfc.utils.cpu_util import check_cpus
 
 
 def parse_bool(arg):
@@ -164,6 +165,7 @@ else:
 
 if args.cpu is not None:  # --cpu
     config.CPU = args.cpu
+check_cpus(config.CPU, logger)
 
 if args.force:  # --force
     config.FORCE_OVERWRITE = True
