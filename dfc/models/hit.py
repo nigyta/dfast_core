@@ -356,6 +356,8 @@ class NuclHit(Hit):
             #     feature.qualifiers["gene"] = [self.gene]
             # feature.qualifiers.setdefault("inference", []).append(self.get_inference())
             self.model.set_info_to_feature(feature)
+            if "pseudogene" in feature.qualifiers:  # DDBJ: a pseudogene has its product name as a note
+                feature.qualifiers.setdefault("note", []).extend(feature.qualifiers.pop("product", []))
         # print("DEBUG setting product", self.description)
         # todo modify note qualifier into appropriate one
         feature.qualifiers.setdefault("note", []).extend(self.notes)

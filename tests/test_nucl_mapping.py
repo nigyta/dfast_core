@@ -121,6 +121,8 @@ def test_frameshift_makes_pseudogene_and_removes_fragments(tmp_path):
     assert f.qualifiers["inference"] == [INFERENCE]
     f.assign_hit()
     assert not [n for n in f.qualifiers["note"] if "frameshifted" in n or "possible pseudo" in n]
+    product = comp.nucl_refs["ARO:1"].gene_family
+    assert "product" not in f.qualifiers and product in f.qualifiers["note"]   # DDBJ: no /product with /pseudogene
 
 def test_distant_reference_does_not_call_pseudogene(tmp_path):
     gene = GENE[:10] + GENE[11:]
