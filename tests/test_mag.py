@@ -473,3 +473,54 @@ def test_enable_mag_overwrites_existing_project_type():
     config = _MockConfig(project_type="wgs")
     enable_mag(config, complete=False)
     assert config.GENOME_CONFIG["project_type"] == "mag-wgs"
+
+
+# ---- keyword (issue #71) ----
+
+from dfc.utils.metadata_util import invalid_keywords
+
+
+def _keywords(meta, **kw):
+    rows = Metadata(dict(_COMMON_META, **meta)).render_common_entry(**kw)
+    assert [r[1] for r in rows].count("KEYWORD") <= 1
+    return [r[4] for r in rows if r[3] == "keyword"]
+
+
+def test_keywords_without_user_keyword():
+    assert _keywords({}, complete=False, project_type="wgs") == ["WGS", "STANDARD_DRAFT"]
+    assert _keywords({}, complete=True, project_type="gnm") == []
+    assert _keywords({}, complete=False, project_type="mag-wgs") == ["ENV", "Metagenome Assembled Genome", "MAG", "WGS",
+                                                                     "STANDARD_DRAFT"]
+    assert _keywords({}, complete=True, project_type="mag") == ["ENV", "Metagenome Assembled Genome", "MAG"]
+
+
+def test_several_keywords_are_split_and_a_grade_replaces_standard_draft():
+    assert _keywords({"keyword": "WGS; HIGH_QUALITY_DRAFT"}, complete=False, project_type="wgs") == [
+        "WGS", "HIGH_QUALITY_DRAFT"]
+    assert _keywords({"keyword": "STANDARD_DRAFT; HIGH_QUALITY_DRAFT"}, complete=False, project_type="mag-wgs") == [
+        "ENV", "Metagenome Assembled Genome", "MAG", "WGS", "STANDARD_DRAFT", "HIGH_QUALITY_DRAFT"]
+
+
+def test_grade_keywords_are_dropped_for_complete_genomes(caplog):
+    assert _keywords({"keyword": "HIGH_QUALITY_DRAFT"}, complete=True, project_type="mag") == [
+        "ENV", "Metagenome Assembled Genome", "MAG"]
+    assert _keywords({"keyword": "WGS; STANDARD_DRAFT"}, complete=True, project_type="gnm") == []
+    assert "not written for a complete genome" in caplog.text
+
+
+def test_invalid_keywords():
+    assert invalid_keywords("") == []
+    assert invalid_keywords("WGS; STANDARD_DRAFT; ANNOTATION_GRADE") == []
+    assert invalid_keywords("WGS; FOO; standard_draft") == ["FOO", "standard_draft"]
+
+
+def test_unsupported_keyword_in_metadata_file_stops(tmp_path):
+    import os
+    from dfc.utils.config_util import load_config, set_values_from_metadata
+    app_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    config = load_config(app_root, os.path.join(app_root, "dfc", "default_config.py"))
+    meta = tmp_path / "metadata.txt"
+    meta.write_text("keyword\tWGS; FOO\n")
+    config.DDBJ_SUBMISSION["metadata_file"] = str(meta)
+    with pytest.raises(SystemExit):
+        set_values_from_metadata(config)

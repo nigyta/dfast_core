@@ -2,7 +2,7 @@
 # oprnapi:name	 oprnapi:description						openapi:pattern	
 # name	description	qualifier	feature	entry	type	mss_required	pattern	default_value
 #---------- KEYWORD ----------								
-keyword	Keyword	keyword	KEYWORD	COMMON	string	FALSE	(STANDARD_DRAFT)|(HIGH_QUALITY_DRAFT)|(IMPROVED_HIGH_QUALITY_DRAFT)|(NON_CONTIGUOUS_FINISHED)	
+keyword	Keyword	keyword	KEYWORD	COMMON	array	FALSE	(STANDARD_DRAFT)|(HIGH_QUALITY_DRAFT)|(IMPROVED_HIGH_QUALITY_DRAFT)|(NON_CONTIGUOUS_FINISHED)|(ANNOTATION_GRADE)|(WGS)|(ENV)|(Metagenome Assembled Genome)|(MAG)	
 #---------- DBLINK ----------								
 bioproject	BioProject ID	project	DBLINK	COMMON	string	TRUE	PRJ[A-Z]{1,2}\d{4,8}	
 biosample	BioSample ID	biosample	DBLINK	COMMON	string	TRUE	SAM[A-Z]{1,2}\d{4,8}	

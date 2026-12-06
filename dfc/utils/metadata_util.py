@@ -3,8 +3,22 @@
 
 
 from collections import OrderedDict
+from logging import getLogger
 import re
 import os.path
+
+logger = getLogger(__name__)
+
+# Keywords that give the quality grade of a draft (WGS) genome; ddbj-validator requires one of them for DATATYPE WGS.
+GRADE_KEYWORDS = ("STANDARD_DRAFT", "HIGH_QUALITY_DRAFT", "IMPROVED_HIGH_QUALITY_DRAFT", "NON_CONTIGUOUS_FINISHED",
+                  "ANNOTATION_GRADE")
+# Keywords that DFAST adds from the project type (WGS for a draft genome, the other three for a MAG).
+AUTO_KEYWORDS = ("WGS", "ENV", "Metagenome Assembled Genome", "MAG")
+
+
+def invalid_keywords(value):
+    """Keywords in a metadata value ("KW1; KW2") that DFAST does not accept."""
+    return [k.strip() for k in value.split(";") if k.strip() and k.strip() not in GRADE_KEYWORDS + AUTO_KEYWORDS]
 
 
 class MetadataField(object):
@@ -234,19 +248,29 @@ class Metadata(object):
 
         def render_category():
             is_mag = project_type in ("mag", "mag-wgs")
-            keyword_rows = []
+            keywords = []
             if not complete:
                 outputData.append(["", "DATATYPE", "", "type", "WGS"])
             if is_mag:
                 outputData.append(["", "DIVISION", "", "division", "ENV"])
-                keyword_rows.append(["", "KEYWORD", "", "keyword", "ENV"])
-                keyword_rows.append(["", "",        "", "keyword", "Metagenome Assembled Genome"])
-                keyword_rows.append(["", "",        "", "keyword", "MAG"])
+                keywords += ["ENV", "Metagenome Assembled Genome", "MAG"]
             if not complete:
-                first_kw = "KEYWORD" if not keyword_rows else ""
-                keyword_rows.append(["", first_kw, "", "keyword", "WGS"])
-                keyword_rows.append(["", "",       "", "keyword", self.get_value("keyword", "STANDARD_DRAFT")])
-            outputData.extend(keyword_rows)
+                keywords.append("WGS")
+            # Keywords given by the user: a grade replaces STANDARD_DRAFT of a draft genome and is dropped for a
+            # complete genome; the keywords of the project type (AUTO_KEYWORDS) are not added beyond those above.
+            field = self.fields.get("keyword")
+            given = field.value if field and isinstance(field.value, list) else []
+            grades = [k for k in given if k in GRADE_KEYWORDS]
+            if complete and grades:
+                logger.warning("Keyword(s) %s are for draft genomes and are not written for a complete genome.",
+                               ", ".join(grades))
+            elif not complete and not grades:
+                keywords.append("STANDARD_DRAFT")
+            for k in given:
+                if k in GRADE_KEYWORDS and not complete and k not in keywords:
+                    keywords.append(k)
+            for i, k in enumerate(keywords):
+                outputData.append(["", "KEYWORD" if i == 0 else "", "", "keyword", k])
 
         def renderFeature(outputData, featureType):
             # assert featureType in ["DBLINK", "SUBMITTER", "REFERENCE"]

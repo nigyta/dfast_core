@@ -7,6 +7,7 @@ import shutil
 import importlib.util
 import pprint
 from logging import getLogger
+from dfc.utils.metadata_util import AUTO_KEYWORDS, GRADE_KEYWORDS, invalid_keywords
 
 logger = getLogger(__name__)
 
@@ -323,6 +324,13 @@ def set_values_from_metadata(config):
             key, value = line.strip("\n").split("\t")
             if value:
                 D[key] = value
+
+    invalid = invalid_keywords(D.get("keyword", ""))
+    if invalid:
+        logger.error("Unsupported keyword(s) in the metadata file: {}. Allowed: {}. Separate keywords with ';'. "
+                     "Usually 'keyword' is not needed: DFAST sets the keywords from the project type.".format(
+                         ", ".join(invalid), ", ".join(GRADE_KEYWORDS + AUTO_KEYWORDS)))
+        exit(1)
 
     keys = ["organism", "strain", "isolate", "seq_names", "seq_types", "seq_topologies", "additional_modifiers"]
     for key in keys:
