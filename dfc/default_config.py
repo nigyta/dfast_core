@@ -157,7 +157,7 @@ class Config:
                  # check_eukaryotic: also search the euk models as a contamination check. 18S/28S hits that
                  # outscore the prokaryotic models become misc_feature ("possible contamination").
                  "check_eukaryotic": True,
-                 "db_dir": "@@DB_ROOT@@/rrna",
+                 "db_dir": "@@DB_ROOT@@/rrna",  # dfast_file_downloader.py --rrna rfam (--rrna barrnap for --rrna_model barrnap)
                  # Rejects hits shorter than 50% of the expected length unless --reject is given in cmd_options.
                  # You can set --reject, --lencutoff and --evalue to cmd_options.
                  # "cmd_options": "--reject 0.4 --lencutoff 0.6"
@@ -229,7 +229,7 @@ class Config:
             "component_name": "NuclMapping",
             "enabled": False,
             "options": {
-                "database": "@@DB_ROOT@@/card/CARD",
+                "database": "@@DB_ROOT@@/card/CARD",  # dfast_file_downloader.py --modules amr
                 "db_name": "CARD",
                 "pident_cutoff": 90,
                 "evalue_cutoff": 1e-10,
@@ -248,7 +248,7 @@ class Config:
             "component_name": "NuclMapping",
             "enabled": False,
             "options": {
-                "database": "@@DB_ROOT@@/vfdb/VFDB",
+                "database": "@@DB_ROOT@@/vfdb/VFDB",  # dfast_file_downloader.py --modules vf
                 "db_name": "VFDB",
                 "pident_cutoff": 90,
                 "evalue_cutoff": 1e-10,
@@ -293,7 +293,7 @@ class Config:
                 "pident_cutoff": 90,
                 "aligner": "blastn",
                 "aligner_options": {},  # Normally, leave this empty. (Current version does not use this option.)
-                "database": "@@DB_ROOT@@/card/CARD",
+                "database": "@@DB_ROOT@@/card/CARD",  # dfast_file_downloader.py --modules amr
                 "db_name": "CARD",
                 "db_type": "auto",  # Must be either of auto/card/vfdb
             },
@@ -311,7 +311,7 @@ class Config:
                 "pident_cutoff": 90,
                 "aligner": "blastn",
                 "aligner_options": {},  # Normally, leave this empty. (Current version does not use this option.)
-                "database": "@@DB_ROOT@@/vfdb/VFDB",
+                "database": "@@DB_ROOT@@/vfdb/VFDB",  # dfast_file_downloader.py --modules vf
                 "db_name": "VFDB",
                 "db_type": "auto",  # Must be either of auto/card/vfdb
             },
@@ -351,7 +351,7 @@ class Config:
                 "pident_cutoff": 0,
                 "aligner": "ghostx",  # ghostx, blastp or diamond
                 "aligner_options": {},  # Normally, leave this empty. (Current version does not use this option.)
-                "database": "@@DB_ROOT@@/protein/DFAST-default.ref",
+                "database": "@@DB_ROOT@@/protein/DFAST-default.ref",  # dfast_file_downloader.py --protein dfast
                 "db_name": "",
             },
         },
@@ -397,7 +397,7 @@ class Config:
             "options": {
                 # "cpu": 2,  # Uncomment this to set the component-specific number of CPUs, or the global setting is used.
                 "skipAnnotatedFeatures": True,
-                "database": "@@DB_ROOT@@/hmm/NCBIfam_20.0_TIGR.LIB",
+                "database": "@@DB_ROOT@@/hmm/NCBIfam_20.0_TIGR.LIB",  # dfast_file_downloader.py --hmm NCBIfam
                 "attributes": "@@DB_ROOT@@/hmm/NCBIfam_20.0.tsv",
                 "db_name": "TIGR",
                 "cmd_options": "--cut_tc"  # evalue_cutoff is ignored when cmd_options is set
@@ -409,7 +409,7 @@ class Config:
             "enabled": False,
             "options": {
                 "skipAnnotatedFeatures": True,
-                "database": "@@DB_ROOT@@/hmm/NCBIfam_20.0.LIB",
+                "database": "@@DB_ROOT@@/hmm/NCBIfam_20.0.LIB",  # dfast_file_downloader.py --hmm NCBIfam
                 "attributes": "@@DB_ROOT@@/hmm/NCBIfam_20.0.tsv",
                 "db_name": "NCBIfam",
                 "cmd_options": "--cut_tc"
@@ -424,7 +424,7 @@ class Config:
                 "skipAnnotatedFeatures": False,
                 # "evalue_cutoff": 1e-6, Ignored when "--cut_ga" is specified as cmd_options
                 "db_name": "",  # eg 'Pfam',
-                "database": "",  # eg '@@DB_ROOT@@/hmm/Pfam-A.hmm'
+                "database": "",  # eg '@@DB_ROOT@@/hmm/Pfam-A.hmm' (dfast_file_downloader.py --hmm Pfam)
                 "cmd_options": "--cut_ga" # default search parameter used by Pfam database. "--cut_ga" is recommended when gathering thresholds are available.
             },
         },
@@ -437,7 +437,7 @@ class Config:
                 # "cpu": 2,  # Uncomment this to set the component-specific number of CPUs, or the global setting is used.
                 "skipAnnotatedFeatures": False,
                 "evalue_cutoff": 1e-6,
-                "database": "@@DB_ROOT@@/cdd/Cog",
+                "database": "@@DB_ROOT@@/cdd/Cog",  # dfast_file_downloader.py --cdd Cog
                 "rpsbproc_data": "@@DB_ROOT@@/cdd/rpsbproc_data",  # Annotation data from the same CDD release as the database.
             },
         },
@@ -449,13 +449,13 @@ class Config:
                 # "cpu": 2,  # Uncomment this to set the component-specific number of CPUs, or the global setting is used.
                 "skipAnnotatedFeatures": False,
                 "evalue_cutoff": 1e-6,
-                "database": "",  # eg @@DB_ROOT@@/cdd/Prk
+                "database": "",  # eg @@DB_ROOT@@/cdd/Prk (dfast_file_downloader.py --cdd Prk)
                 "rpsbproc_data": "@@DB_ROOT@@/cdd/rpsbproc_data",  # Annotation data from the same CDD release as the database.
             },
         },
         {
             # DefenseFinder to detect anti-phage defense systems (and anti-defense systems with "-a"). Enabled by "--modules defense" (or "all").
-            # Models are downloaded by `dfast_file_downloader.py --defensefinder` (license: CC BY-NC-SA 4.0).
+            # Models are downloaded by `dfast_file_downloader.py --modules defense` (license: CC BY-NC-SA 4.0).
             "component_name": "DefenseFinder",
             "enabled": False,
             "options": {
@@ -474,7 +474,7 @@ class Config:
             "target": "source",
             "enabled": False,
             "options": {
-                "db_path": "@@DB_ROOT@@/plasmidfinder_db",
+                "db_path": "@@DB_ROOT@@/plasmidfinder_db",  # dfast_file_downloader.py --modules plasmid
                 "cmd_options": "",
             },
         },
@@ -484,7 +484,7 @@ class Config:
             "target": "feature",
             "enabled": False,
             "options": {
-                # BLAST index built by `dfast_file_downloader.py --mefinder`
+                # BLAST index built by `dfast_file_downloader.py --modules mge`
                 "db_path": "@@DB_ROOT@@/mefinder_db",
                 # DFAST default is stricter than MEF default (coverage=0.9).
                 # NOTE: --min-coverage is a fraction 0-1 (0.95 = 95%);
