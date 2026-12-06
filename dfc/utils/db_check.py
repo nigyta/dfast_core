@@ -67,8 +67,11 @@ def fetch_json(url, timeout=HTTP_TIMEOUT):
 
 
 def http_last_modified(url, timeout=HTTP_TIMEOUT):
-    """The Last-Modified date of a URL (HTTP HEAD), or None when the server does not send one."""
+    """The Last-Modified date of a URL (HTTP HEAD), or None when the server does not send one.
+    An HTML page in place of the file (e.g. the bot check in front of VFDB) raises ValueError: its date is not the file's."""
     with _open(url, method="HEAD", timeout=timeout) as response:
+        if response.headers.get_content_type() == "text/html":
+            raise ValueError("the server returned an HTML page instead of the file")
         value = response.headers.get("Last-Modified")
     return email.utils.parsedate_to_datetime(value).date() if value else None
 

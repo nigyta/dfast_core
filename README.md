@@ -384,6 +384,10 @@ To pin a CARD version or set the VFDB timestamp (defaults to today's date), run 
 ```
 scripts/reference_util_for_nucl.py --card --card_version 4.0.1 --vfdb --vfdb_update_date 2024-05-03
 ```
+The VFDB site may answer a script with a web page (a browser check) instead of the files; the download then stops with an error and an existing VFDB is kept. In that case, download `VFDB_setB_nt.fas.gz` and `VFDB_setB_pro.fas.gz` with a web browser from the [VFDB download page](http://www.mgc.ac.cn/VFs/download.htm) and build the database from them:
+```
+scripts/reference_util_for_nucl.py --vfdb --vfdb_files VFDB_setB_nt.fas.gz VFDB_setB_pro.fas.gz
+```
 
 DFAST performs PlasmidFinder-based searches against the following reference databases: [PlasmidFinderDB](https://bitbucket.org/genomicepidemiology/plasmidfinder_db/src/master/), [AcinetobacterPlasmidTyping v3.0](https://figshare.com/articles/dataset/AcinetobacterPlasmidTyping_database_v3_0/30426412), [PseudomonasRepDB v1.1](https://doi.org/10.6084/m9.figshare.26778175), and [WHRepDB v1.1](https://doi.org/10.6084/m9.figshare.31883887). When reporting results obtained with these tools in a publication, please cite the papers associated with each tool and reference database.  
 2. Run

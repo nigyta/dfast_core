@@ -4,8 +4,27 @@
 from logging import getLogger
 from Bio import SeqIO
 from ..utils.ref_util import fasta_parsers, get_source_db
+import gzip
 import re
+import shutil
 from .nucref import NucRefBase
+
+
+VFDB_DOWNLOAD_PAGE = "http://www.mgc.ac.cn/VFs/download.htm"
+
+
+def copy_vfdb_fasta(src, dst):
+    """Write the VFDB FASTA file src (gzipped or not) to dst as plain text.
+    Raises ValueError when src is not FASTA, e.g. the web page that the VFDB site returns to a script."""
+    with open(src, "rb") as f:
+        gzipped = f.read(2) == b"\x1f\x8b"
+    with (gzip.open if gzipped else open)(src, "rb") as fin:
+        head = fin.read(1)
+        if head != b">":
+            raise ValueError("{} is not a FASTA file".format(src))
+        with open(dst, "wb") as fout:
+            fout.write(head)
+            shutil.copyfileobj(fin, fout)
 
 
 class VFDB(NucRefBase):

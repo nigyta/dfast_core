@@ -305,3 +305,29 @@ def test_casfinder_without_defensefinder_is_unknown(tmp_path, monkeypatch):
     _models(tmp_path, "CasFinder", "3.1.0")
     monkeypatch.setattr(db_check, "defensefinder_casfinder_pin", lambda: None)
     assert check_casfinder(str(tmp_path)).status == UNKNOWN
+
+
+class _Headers(dict):
+    def get_content_type(self):
+        return self.get("Content-Type", "text/plain").split(";")[0]
+
+
+class _Response:
+    def __init__(self, headers):
+        self.headers = _Headers(headers)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_vfdb_html_page_is_unreachable_not_a_newer_file(tmp_path, monkeypatch):
+    # The bot check in front of VFDB answers with an HTML page that has its own Last-Modified date
+    _write(tmp_path, "vfdb/VFDB.version", "2026-10-04 (latest)")
+    monkeypatch.setattr(db_check, "_open", lambda url, **kw: _Response(
+        {"Content-Type": "text/html", "Last-Modified": "Wed, 02 Dec 2026 06:24:47 GMT"}))
+    status = check_vfdb(str(tmp_path))
+    assert status.status == UNREACHABLE and "HTML" in status.note
+    assert vfdb_source_version() is None

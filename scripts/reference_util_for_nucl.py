@@ -25,7 +25,7 @@ sys.path.append(app_root)
 from dfc.tools.blastn import Blastn
 from dfc.models.nucref import NucRef
 from dfc.models.card import CARD
-from dfc.models.vfdb import VFDB
+from dfc.models.vfdb import VFDB, VFDB_DOWNLOAD_PAGE, copy_vfdb_fasta
 # from dfc.tools.hmmer import Hmmer_hmmpress
 # from dfc.models.protein import Protein
 # from dfc.utils.reffile_util import fasta2dfast, dfast2fasta, genbank2dfast, prepare_database, prepare_database_dmnd, run_hmmpress
@@ -60,6 +60,9 @@ parser.add_argument("--card", action="store_true", help="Prepare reference data 
 parser.add_argument("--card_version", type=str, help="CARD version number (default: fetch latest from card.mcmaster.ca). e.g. 3.2.9")
 parser.add_argument("--vfdb", action="store_true", help="Prepare reference data for VFDB")
 parser.add_argument("--vfdb_update_date", type=str, help="VFDB update date label (default: today's date). e.g. 2024-05-03")
+parser.add_argument("--vfdb_files", nargs=2, metavar=("NT_FASTA", "PROT_FASTA"),
+                    help="Build VFDB from VFDB_setB_nt.fas(.gz) and VFDB_setB_pro.fas(.gz) downloaded with a web browser "
+                         "from http://www.mgc.ac.cn/VFs/download.htm, instead of downloading them")
 # parser.add_argument("--plasmid", action="store_true", help="Prepare reference data for PlasmidDB")
 parser.add_argument("-d", "--dbroot", help="DB root directory (default: APP_ROOT/db.\nFor --protein, --cdd, --hmm, --plasmidfinder. Not allowed with argument --out)", type=str, metavar="PATH")
 
@@ -197,44 +200,47 @@ if args.card:
 
 
 if args.vfdb:
-    if not args.vfdb_update_date:
-        import datetime
-        from dfc.utils.db_check import vfdb_source_version
-        # The date of the source file when the server sends one (compared by --check_update), else today's date
-        VFDB_VERSION = vfdb_source_version() or datetime.datetime.now().strftime("%Y-%m-%d") + " (latest)"
-        logger.info(f"VFDB update date not specified. Will download latest data (version label: {VFDB_VERSION}).")
-    else:
+    import datetime
+    if args.vfdb_update_date:
         VFDB_VERSION = args.vfdb_update_date
         logger.info(f"VFDB update date is set to '{VFDB_VERSION}'.")
+    else:
+        from dfc.utils.db_check import vfdb_source_version
+        # The date of the source file when the server sends one (compared by --check_update), else today's date
+        VFDB_VERSION = (None if args.vfdb_files else vfdb_source_version()) or \
+            datetime.datetime.now().strftime("%Y-%m-%d") + " (latest)"
+        logger.info(f"VFDB update date not specified. Version label: {VFDB_VERSION}.")
 
-    # Retrieve and convert VFDB reference data
     db_root = get_db_root(args)
     tmp_dir = os.path.join(db_root, "vfdb_temp")
     out_dir = os.path.join(db_root, "vfdb")
     logger.info(f"Preparing reference data for VFDB in {out_dir}")
-    logger.info(f"Created temporary working directory: {tmp_dir}")
-
     if os.path.exists(tmp_dir):
         logger.info(f'Will delete existing directory: "{tmp_dir}"')
         shutil.rmtree(tmp_dir)
     os.makedirs(tmp_dir, exist_ok=True)
 
-    # Download nt fasta
-    cmd = f"cd {tmp_dir} && curl -LO http://www.mgc.ac.cn/VFs/Down/VFDB_setB_nt.fas.gz && gunzip VFDB_setB_nt.fas.gz"
-    logger.info(f'Running command: "{cmd}"')
-    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                        stderr=subprocess.PIPE, shell=True)
-    out, err = p.communicate()
-
-    # Download prot fasta
-    cmd = f"cd {tmp_dir} && curl -LO http://www.mgc.ac.cn/VFs/Down/VFDB_setB_pro.fas.gz && gunzip VFDB_setB_pro.fas.gz"
-    logger.info(f'Running command: "{cmd}"')
-    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                        stderr=subprocess.PIPE, shell=True)
-    out, err = p.communicate()
-
     vfdb_nucl_fasta_file = os.path.join(tmp_dir, "VFDB_setB_nt.fas")
     vfdb_prot_fasta_file = os.path.join(tmp_dir, "VFDB_setB_pro.fas")
+    sources = args.vfdb_files or [os.path.join(tmp_dir, name + ".gz") for name in ("VFDB_setB_nt.fas", "VFDB_setB_pro.fas")]
+    try:
+        for src, dst in zip(sources, (vfdb_nucl_fasta_file, vfdb_prot_fasta_file)):
+            if not args.vfdb_files:
+                url = "http://www.mgc.ac.cn/VFs/Down/" + os.path.basename(src)
+                logger.info(f"Downloading {url}")
+                urllib.request.urlretrieve(url, src)
+            copy_vfdb_fasta(src, dst)
+    except (OSError, ValueError) as e:
+        logger.error(f"Could not get the VFDB files: {e}")
+        if not args.vfdb_files:
+            logger.error("The VFDB site may return a web page (a browser check) instead of the file. Download "
+                         f"VFDB_setB_nt.fas.gz and VFDB_setB_pro.fas.gz with a web browser from {VFDB_DOWNLOAD_PAGE} "
+                         "and run: reference_util_for_nucl.py --vfdb --vfdb_files VFDB_setB_nt.fas.gz "
+                         "VFDB_setB_pro.fas.gz [--dbroot DB_ROOT]")
+        shutil.rmtree(tmp_dir)
+        sys.exit(1)
+
+    # The existing VFDB is replaced only after both files are in place
     db_name = os.path.join(out_dir, "VFDB")
     if os.path.exists(out_dir):
         logger.info(f'Will delete existing directory: "{out_dir}"')
