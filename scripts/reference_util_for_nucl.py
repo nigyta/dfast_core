@@ -235,8 +235,8 @@ if args.vfdb:
         if not args.vfdb_files:
             logger.error("The VFDB site may return a web page (a browser check) instead of the file. Download "
                          f"VFDB_setB_nt.fas.gz and VFDB_setB_pro.fas.gz with a web browser from {VFDB_DOWNLOAD_PAGE} "
-                         "and run: reference_util_for_nucl.py --vfdb --vfdb_files VFDB_setB_nt.fas.gz "
-                         "VFDB_setB_pro.fas.gz [--dbroot DB_ROOT]")
+                         "and run: dfast_file_downloader.py --vfdb_files VFDB_setB_nt.fas.gz VFDB_setB_pro.fas.gz "
+                         "[--dbroot DB_ROOT]")
         shutil.rmtree(tmp_dir)
         sys.exit(1)
 

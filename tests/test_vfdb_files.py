@@ -42,3 +42,23 @@ def test_vfdb_files_builds_the_database(tmp_path):
     ref = (db_root / "vfdb" / "VFDB.nucl.ref").read_text()
     assert "VFG000001" in ref and "test toxin A" in ref
     assert not (db_root / "vfdb_temp").exists()
+
+
+def test_downloader_vfdb_files_implies_modules_vf(tmp_path):
+    # dfast_file_downloader.py --vfdb_files passes the files to reference_util_for_nucl.py (issue #69)
+    nt, pro = tmp_path / "VFDB_setB_nt.fas.gz", tmp_path / "VFDB_setB_pro.fas.gz"
+    gzip.open(str(nt), "wt").write(NT)
+    gzip.open(str(pro), "wt").write(PRO)
+    db_root = tmp_path / "db"
+    r = subprocess.run([sys.executable, os.path.join(APP_ROOT, "scripts", "dfast_file_downloader.py"),
+                        "--vfdb_files", str(nt), str(pro), "--dbroot", str(db_root)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "test toxin A" in (db_root / "vfdb" / "VFDB.nucl.ref").read_text()
+    assert not (db_root / "card").exists()   # only VFDB
+
+
+def test_downloader_vfdb_files_missing_file(tmp_path):
+    r = subprocess.run([sys.executable, os.path.join(APP_ROOT, "scripts", "dfast_file_downloader.py"),
+                        "--vfdb_files", str(tmp_path / "nt.fas.gz"), str(tmp_path / "pro.fas.gz"),
+                        "--dbroot", str(tmp_path / "db")], capture_output=True, text=True)
+    assert r.returncode != 0 and "file not found" in r.stderr

@@ -83,6 +83,9 @@ DFAST file downloader\n\
     --modules: Reference data for the accessory modules of dfast --modules (amr, vf, plasmid, mge, integron, defense, or all).
         Files will be written to DB root directory.
 
+    --vfdb_files: VFDB_setB_nt.fas.gz and VFDB_setB_pro.fas.gz downloaded with a web browser from
+        http://www.mgc.ac.cn/VFs/download.htm (the VFDB site does not serve them to scripts). Implies --modules vf.
+
     --assembly, --assembly_fasta: For Reference genomes
         Reference genome file will be downloaded from NCBI Assembly Database either in GenBank or Fasta format.
         Files will be written to the current directory or the directory specified with "--out" option.
@@ -118,6 +121,9 @@ parser.add_argument("--defensefinder", action="store_true",
                          help="DefenseFinder models (defense-finder update). License: CC BY-NC-SA 4.0")
 parser.add_argument("--modules", nargs='+', choices=MODULES + ("all",),
                          help="Reference data for the accessory modules of dfast --modules. [{}|all]".format("|".join(MODULES)), metavar="STR")
+parser.add_argument("--vfdb_files", nargs=2, metavar=("NT_FASTA", "PROT_FASTA"),
+                         help="Build VFDB (--modules vf) from VFDB_setB_nt.fas(.gz) and VFDB_setB_pro.fas(.gz) downloaded\n"
+                              "with a web browser from http://www.mgc.ac.cn/VFs/download.htm. Implies '--modules vf'")
 parser.add_argument("--check_update", action="store_true",
                          help="Check the reference DBs in DB_ROOT against their sources and report which ones are outdated.\n"
                               "Downloads nothing. Exit status 1 when a DB is outdated or a new release needs a DFAST update")
@@ -134,8 +140,13 @@ modules = set(MODULES if args.modules and "all" in args.modules else args.module
 args.plasmidfinder = args.plasmidfinder or "plasmid" in modules
 args.mefinder = args.mefinder or "mge" in modules
 args.defensefinder = args.defensefinder or "defense" in modules
+if args.vfdb_files:  # implies --modules vf (suggested by Eric Deveaud, issue #69)
+    modules.add("vf")
+    for path in args.vfdb_files:
+        if not os.path.isfile(path):
+            parser.error("--vfdb_files: file not found: {}".format(path))
 
-if all(x is None for x in [args.protein, args.rrna, args.cdd, args.hmm, args.assembly, args.assembly_fasta, args.modules]) and not (args.plasmidfinder or args.mefinder or args.defensefinder or args.check_update):
+if all(x is None for x in [args.protein, args.rrna, args.cdd, args.hmm, args.assembly, args.assembly_fasta, args.modules, args.vfdb_files]) and not (args.plasmidfinder or args.mefinder or args.defensefinder or args.check_update):
     parser.print_help()
     exit()
 
@@ -604,6 +615,9 @@ if modules & {"amr", "vf"}:
     db_root = get_db_root(args)
     cmd = [sys.executable, os.path.join(app_root, "scripts", "reference_util_for_nucl.py"), "--dbroot", db_root]
     cmd += (["--card"] if "amr" in modules else []) + (["--vfdb"] if "vf" in modules else [])
+    if args.vfdb_files:  # no download from the VFDB site
+        cmd += ["--vfdb_files"] + [os.path.abspath(path) for path in args.vfdb_files]
+        logger.info("VFDB will be built from {}".format(", ".join(args.vfdb_files)))
     logger.info("Preparing CARD/VFDB. Files will be written into '{}'".format(db_root))
     if subprocess.run(cmd).returncode != 0:
         logger.error("Failed to prepare CARD/VFDB!")
